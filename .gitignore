@@ -2,8 +2,5 @@
 __pycache__/
 *.py[cod]
 
-# Ambiente virtual
-.venv/
-
 # Notebooks: cópias automáticas do Jupyter
 .ipynb_checkpoints/

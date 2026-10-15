@@ -6,16 +6,13 @@ O projeto parte de um notebook de prova de conceito (`notebooks/pet_adoption_poc
 
 ## Instalação
 
-Requer Python 3.12 ou mais novo.
-
-Clone este repositório e, na pasta dele, crie o ambiente e instale o projeto:
+Requer o [uv](https://docs.astral.sh/uv/). Clone este repositório e, na pasta dele, crie o ambiente:
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-pip install -e .
+uv sync
 ```
+
+O uv instala a versão do Python indicada em `.python-version`, cria o ambiente virtual na pasta `.venv` e instala o projeto e as dependências, nas versões travadas no `uv.lock`.
 
 ## Execução
 

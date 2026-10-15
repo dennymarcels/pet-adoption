@@ -6,6 +6,22 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 ## [Não lançado]
 
+## [0.2.0] - 2026-10-14
+
+### Adicionado
+
+- Dependências declaradas no `pyproject.toml`, com as de desenvolvimento no grupo `dev`, e travadas no `uv.lock`.
+- Versão do Python do ambiente de desenvolvimento fixada em `.python-version`.
+- Registro de decisão sobre o uso do uv.
+
+### Modificado
+
+- Instruções de instalação no README: o ambiente passa a ser criado com o uv.
+
+### Removido
+
+- `requirements.txt`, substituído pelo `pyproject.toml` e pelo `uv.lock`.
+
 ## [0.1.0] - 2026-10-14
 
 ### Adicionado
@@ -15,5 +31,6 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 - README, licença MIT, guia de contribuição e este registro de mudanças.
 - Registros de decisões de arquitetura em `docs/adr/`.
 
-[Não lançado]: ../../compare/v0.1.0...HEAD
+[Não lançado]: ../../compare/v0.2.0...HEAD
+[0.2.0]: ../../compare/v0.1.0...v0.2.0
 [0.1.0]: ../../releases/tag/v0.1.0
