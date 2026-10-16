@@ -6,6 +6,11 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 ## [Não lançado]
 
+### Adicionado
+
+- Templates de pull request e de issue.
+- Fluxo de trabalho com branches e pull requests no guia de contribuição.
+
 ## [0.2.0] - 2026-10-14
 
 ### Adicionado
