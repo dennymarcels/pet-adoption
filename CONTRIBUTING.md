@@ -2,7 +2,11 @@
 
 ## Preparando o ambiente
 
-Siga a seção "Instalação" do [README](README.md).
+Siga a seção "Instalação" do [README](README.md) e, em seguida, instale os hooks de pré-commit, que verificam cada commit antes de ele ser criado:
+
+```bash
+uv run pre-commit install
+```
 
 ## Organização do repositório
 

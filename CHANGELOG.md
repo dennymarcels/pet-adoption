@@ -10,6 +10,11 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 - Templates de pull request e de issue.
 - Fluxo de trabalho com branches e pull requests no guia de contribuição.
+- Hooks de pré-commit, gerenciados pelo pre-commit: verificações gerais de arquivos, limpeza dos notebooks com o nbstripout, detecção de segredos com o gitleaks e validação da mensagem de commit com o commitizen.
+
+### Modificado
+
+- O notebook passa a ser versionado sem as saídas e os metadados de execução.
 
 ## [0.2.0] - 2026-10-14
 
