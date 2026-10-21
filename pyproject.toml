@@ -1,6 +1,6 @@
 [project]
 name = "pet-adoption"
-version = "0.2.0"
+version = "0.3.0"
 description = "Previsão de adoção rápida de pets a partir dos dados do anúncio."
 readme = "README.md"
 license = "MIT"
@@ -8,10 +8,15 @@ license-files = ["LICENSE"]
 authors = [{ name = "Equipe pet-adoption", email = "pet-adoption@example.com" }]
 requires-python = ">=3.12"
 dependencies = [
+    "joblib>=1.6.0",
     "numpy>=2.5.3",
     "pandas>=3.0.6",
     "scikit-learn>=1.9.1",
+    "typer>=0.27.3",
 ]
+
+[project.scripts]
+pet-adoption = "pet_adoption.cli:app"
 
 [dependency-groups]
 dev = [
@@ -19,6 +24,7 @@ dev = [
     "matplotlib>=3.11.2",
     "pre-commit>=4.7.0",
     "pytest>=9.1.1",
+    "rust-just>=1.58.0",
     "seaborn>=0.13.2",
 ]
 

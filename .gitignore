@@ -4,3 +4,6 @@ __pycache__/
 
 # Notebooks: cópias automáticas do Jupyter
 .ipynb_checkpoints/
+
+# Artefatos gerados pelo pipeline: modelo e predições
+artifacts/

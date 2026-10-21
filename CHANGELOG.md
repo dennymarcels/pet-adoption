@@ -6,8 +6,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 ## [Não lançado]
 
+## [0.3.0] - 2026-10-21
+
 ### Adicionado
 
+- Linha de comando `pet-adoption`, com os comandos `train`, `evaluate` e `predict`.
+- Receitas para os comandos do dia a dia no `justfile`.
 - Templates de pull request e de issue.
 - Fluxo de trabalho com branches e pull requests no guia de contribuição.
 - Hooks de pré-commit, gerenciados pelo pre-commit: verificações gerais de arquivos, limpeza dos notebooks com o nbstripout, detecção de segredos com o gitleaks e validação da mensagem de commit com o commitizen.
@@ -15,6 +19,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 ### Modificado
 
 - O notebook passa a ser versionado sem as saídas e os metadados de execução.
+- O notebook de prova de conceito passa a usar as funções do pacote.
 
 ## [0.2.0] - 2026-10-14
 
@@ -41,6 +46,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 - README, licença MIT, guia de contribuição e este registro de mudanças.
 - Registros de decisões de arquitetura em `docs/adr/`.
 
-[Não lançado]: ../../compare/v0.2.0...HEAD
+[Não lançado]: ../../compare/v0.3.0...HEAD
+[0.3.0]: ../../compare/v0.2.0...v0.3.0
 [0.2.0]: ../../compare/v0.1.0...v0.2.0
 [0.1.0]: ../../releases/tag/v0.1.0
