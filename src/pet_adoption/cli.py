@@ -41,7 +41,9 @@ def evaluate(data_path: Path = DATA_PATH, model_path: Path = MODEL_PATH):
 def predict(input_path: Path, output_path: Path, model_path: Path = MODEL_PATH):
     listings = load_listings(input_path)
     probabilities = predict_proba(load_model(model_path), listings)
-    pd.DataFrame({"id_pet": listings["id_pet"], "proba": probabilities}).to_csv(output_path, index=False)
+    pd.DataFrame({"id_pet": listings["id_pet"], "proba": probabilities}).to_csv(
+        output_path, index=False
+    )
     typer.echo(f"Predições salvas em {output_path}")
 
 

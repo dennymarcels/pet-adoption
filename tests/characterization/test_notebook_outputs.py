@@ -19,21 +19,27 @@ DATA_PATH = ROOT / "data" / "raw" / "pets_adoption_br.csv"
 FIXTURES = Path(__file__).parent / "fixtures"
 
 # o anúncio de exemplo da Seção 10 do notebook
-NEW_LISTING = pd.DataFrame([{
-    "tipo": "Cachorro",
-    "raca": "Vira-lata",
-    "cor": "Caramelo",
-    "porte": "MEDIO",
-    "sexo": "Macho",
-    "idade_meses": 4,
-    "nome": "Rex",
-    "vacinado": "Sim",
-    "vermifugado": "Sim",
-    "castrado": None,
-    "taxa_adocao": 50.0,
-    "quantidade": 1,
-    "descricao": "Filhote brincalhão, ideal para famílias com espaço para correr.",
-}])
+NEW_LISTING = pd.DataFrame(
+    [
+        {
+            "tipo": "Cachorro",
+            "raca": "Vira-lata",
+            "cor": "Caramelo",
+            "porte": "MEDIO",
+            "sexo": "Macho",
+            "idade_meses": 4,
+            "nome": "Rex",
+            "vacinado": "Sim",
+            "vermifugado": "Sim",
+            "castrado": None,
+            "taxa_adocao": 50.0,
+            "quantidade": 1,
+            "descricao": (
+                "Filhote brincalhão, ideal para famílias com espaço para correr."
+            ),
+        }
+    ]
+)
 
 
 def prepare_data():

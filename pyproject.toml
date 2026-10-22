@@ -24,6 +24,7 @@ dev = [
     "matplotlib>=3.11.2",
     "pre-commit>=4.7.0",
     "pytest>=9.1.1",
+    "ruff>=0.17.0",
     "rust-just>=1.58.0",
     "seaborn>=0.13.2",
 ]
@@ -35,3 +36,14 @@ build-backend = "uv_build"
 [tool.uv]
 required-version = ">=0.12.22,<0.13"
 exclude-newer = "2026-10-14T23:59:59Z"
+
+[tool.ruff.lint]
+select = [
+    "E",    # erros de estilo da PEP 8
+    "F",    # erros prováveis, como nomes indefinidos e imports não usados
+    "I",    # ordem dos imports
+    "B",    # construções que costumam esconder bugs
+    "UP",   # sintaxe moderna para a versão do Python do projeto
+    "PD",   # boas práticas de pandas
+    "NPY",  # boas práticas de NumPy
+]

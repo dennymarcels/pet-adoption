@@ -12,8 +12,14 @@ def add_target(listings):
 def clean(listings):
     listings = listings.copy()
     listings["porte"] = listings["porte"].str.capitalize()
-    invalid_age = listings["idade_meses"].eq(AGE_SENTINEL) | listings["idade_meses"].lt(0)
+    invalid_age = listings["idade_meses"].eq(AGE_SENTINEL) | listings["idade_meses"].lt(
+        0
+    )
     listings["idade_meses"] = listings["idade_meses"].mask(invalid_age)
-    listings["quantidade"] = listings["quantidade"].mask(listings["quantidade"] > MAX_QUANTITY)
-    listings["taxa_adocao"] = listings["taxa_adocao"].mask(listings["taxa_adocao"] > MAX_ADOPTION_FEE)
+    listings["quantidade"] = listings["quantidade"].mask(
+        listings["quantidade"] > MAX_QUANTITY
+    )
+    listings["taxa_adocao"] = listings["taxa_adocao"].mask(
+        listings["taxa_adocao"] > MAX_ADOPTION_FEE
+    )
     return listings

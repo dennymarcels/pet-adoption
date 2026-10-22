@@ -2,6 +2,11 @@
 default:
     @just --list
 
+# Formata o código e verifica o lint
+lint:
+    uv run ruff check --fix
+    uv run ruff format
+
 # Executa os testes
 test:
     uv run pytest

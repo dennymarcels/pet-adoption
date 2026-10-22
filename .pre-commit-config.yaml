@@ -14,6 +14,20 @@ repos:
       - id: check-toml
       - id: check-added-large-files
 
+  # Formatação e lint com o Ruff, do ambiente do projeto (a versão do uv.lock)
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run ruff check --fix
+        language: unsupported
+        types_or: [python, jupyter]
+      - id: ruff-format
+        name: ruff format
+        entry: uv run ruff format
+        language: unsupported
+        types_or: [python, jupyter]
+
   # Notebooks sem saídas nem metadados de execução
   - repo: https://github.com/kynan/nbstripout
     rev: 0.9.1
