@@ -7,6 +7,10 @@ lint:
     uv run ruff check --fix
     uv run ruff format
 
+# Verifica os tipos
+typecheck:
+    uv run mypy
+
 # Executa os testes
 test:
     uv run pytest

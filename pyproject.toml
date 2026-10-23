@@ -22,6 +22,8 @@ pet-adoption = "pet_adoption.cli:app"
 dev = [
     "jupyter>=1.1.1",
     "matplotlib>=3.11.2",
+    "mypy>=2.4.0",
+    "pandas-stubs>=3.0.5.260914",
     "pre-commit>=4.7.0",
     "pytest>=9.1.1",
     "ruff>=0.17.0",
@@ -37,6 +39,16 @@ build-backend = "uv_build"
 required-version = ">=0.12.22,<0.13"
 exclude-newer = "2026-10-14T23:59:59Z"
 
+[tool.mypy]
+files = ["src", "tests"]
+# o modo estrito, em todo o código verificado: o pacote e os testes
+strict = true
+
+[[tool.mypy.overrides]]
+# bibliotecas sem anotações de tipo nem stubs
+module = ["sklearn.*", "joblib.*"]
+ignore_missing_imports = true
+
 [tool.ruff.lint]
 select = [
     "E",    # erros de estilo da PEP 8
@@ -46,4 +58,20 @@ select = [
     "UP",   # sintaxe moderna para a versão do Python do projeto
     "PD",   # boas práticas de pandas
     "NPY",  # boas práticas de NumPy
+    "D",    # docstrings
 ]
+# o formatador já cuida do recuo e das aspas das docstrings
+ignore = ["D206", "D300"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+# testes e notebooks não exigem docstrings
+"tests/**" = ["D"]
+"notebooks/**" = ["D"]
+
+[tool.pytest.ini_options]
+# executa também os exemplos das docstrings do pacote
+addopts = "--doctest-modules"
+testpaths = ["tests", "src"]

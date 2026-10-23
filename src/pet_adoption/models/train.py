@@ -1,3 +1,8 @@
+"""Montagem e treino do modelo."""
+
+__all__ = ["build_model", "train"]
+
+import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
@@ -14,7 +19,17 @@ from pet_adoption.features.columns import (
 )
 
 
-def build_model():
+def build_model() -> Pipeline:
+    """Monta o pipeline do modelo, ainda sem treino.
+
+    O pré-processamento imputa os numéricos pela mediana, com um indicador de
+    ausência, trata a ausência nos campos de saúde como uma categoria própria e
+    codifica os categóricos; o estimador é a regressão logística, o modelo
+    escolhido no notebook.
+
+    Returns:
+        O pipeline de pré-processamento e modelo.
+    """
     preprocessor = ColumnTransformer(
         [
             (
@@ -64,7 +79,15 @@ def build_model():
     )
 
 
-def train(train_data):
+def train(train_data: pd.DataFrame) -> Pipeline:
+    """Treina o modelo com os dados de treino.
+
+    Args:
+        train_data: dados de treino, tratados, com os atributos e o alvo.
+
+    Returns:
+        O pipeline treinado.
+    """
     model = build_model()
     model.fit(train_data[FEATURES], train_data[TARGET])
     return model

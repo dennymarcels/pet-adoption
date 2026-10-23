@@ -42,16 +42,16 @@ NEW_LISTING = pd.DataFrame(
 )
 
 
-def prepare_data():
+def prepare_data() -> pd.DataFrame:
     return add_derived_features(clean(add_target(load_listings(DATA_PATH))))
 
 
-def test_clean_data_matches_notebook():
+def test_clean_data_matches_notebook() -> None:
     expected = pd.read_csv(FIXTURES / "clean_data.csv")
     pd.testing.assert_frame_equal(prepare_data(), expected, check_dtype=False)
 
 
-def test_model_matches_notebook():
+def test_model_matches_notebook() -> None:
     train_data, test_data = split(prepare_data())
     model = train(train_data)
 

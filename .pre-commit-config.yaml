@@ -28,6 +28,16 @@ repos:
         language: unsupported
         types_or: [python, jupyter]
 
+  # Checagem de tipos com o mypy, no ambiente do projeto
+  - repo: local
+    hooks:
+      - id: mypy
+        name: mypy
+        entry: uv run mypy
+        pass_filenames: false
+        language: unsupported
+        types: [python]
+
   # Notebooks sem saídas nem metadados de execução
   - repo: https://github.com/kynan/nbstripout
     rev: 0.9.1

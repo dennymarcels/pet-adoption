@@ -1,0 +1,1 @@
+"""Atributos usados pelo modelo."""
