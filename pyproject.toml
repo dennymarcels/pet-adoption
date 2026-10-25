@@ -11,6 +11,7 @@ dependencies = [
     "joblib>=1.6.0",
     "numpy>=2.5.3",
     "pandas>=3.0.6",
+    "pydantic-settings[yaml]>=2.16.0",
     "scikit-learn>=1.9.1",
     "typer>=0.27.3",
 ]
@@ -41,6 +42,8 @@ exclude-newer = "2026-10-14T23:59:59Z"
 
 [tool.mypy]
 files = ["src", "tests"]
+# entende os modelos do Pydantic, inclusive os campos das configurações
+plugins = ["pydantic.mypy"]
 # o modo estrito, em todo o código verificado: o pacote e os testes
 strict = true
 

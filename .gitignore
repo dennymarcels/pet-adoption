@@ -7,3 +7,6 @@ __pycache__/
 
 # Artefatos gerados pelo pipeline: modelo e predições
 artifacts/
+
+# Configuração local: o .env tem valores da máquina e, mais adiante, segredos
+.env

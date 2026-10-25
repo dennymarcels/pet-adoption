@@ -6,6 +6,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 ## [Não lançado]
 
+### Adicionado
+
+- Configuração em camadas com o Pydantic Settings: `configs/base.yaml`, `.env` e variáveis de ambiente com o prefixo `PET_ADOPTION_`, validadas ao serem lidas.
+- `.env.example`, com as variáveis disponíveis, inclusive a chave de acesso da API, um segredo protegido com `SecretStr`.
+- Registro de decisão sobre a configuração.
+
 ## [0.3.0] - 2026-10-21
 
 ### Adicionado
