@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from pet_adoption.config import get_settings
 from pet_adoption.data.clean import add_target, clean
 from pet_adoption.data.extract import load_listings
 from pet_adoption.data.split import split
@@ -14,8 +15,6 @@ from pet_adoption.models.evaluate import evaluate
 from pet_adoption.models.predict import predict_proba
 from pet_adoption.models.train import train
 
-ROOT = Path(__file__).resolve().parents[2]
-DATA_PATH = ROOT / "data" / "raw" / "pets_adoption_br.csv"
 FIXTURES = Path(__file__).parent / "fixtures"
 
 # o anúncio de exemplo da Seção 10 do notebook
@@ -43,7 +42,9 @@ NEW_LISTING = pd.DataFrame(
 
 
 def prepare_data() -> pd.DataFrame:
-    return add_derived_features(clean(add_target(load_listings(DATA_PATH))))
+    return add_derived_features(
+        clean(add_target(load_listings(get_settings().paths.data)))
+    )
 
 
 def test_clean_data_matches_notebook() -> None:

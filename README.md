@@ -28,6 +28,10 @@ Cada comando mostra as suas opções com `--help`. Os comandos do dia a dia tamb
 
 O notebook de prova de conceito, em `notebooks/pet_adoption_poc.ipynb`, usa as funções do pacote: abra-o no VS Code, selecione o ambiente `.venv` como kernel e execute todas as células.
 
+## Configuração
+
+Os caminhos usados pelo projeto ficam em `configs/base.yaml`. Para mudá-los na sua máquina, copie o `.env.example` para `.env` e ajuste os valores; em outros ambientes, use variáveis de ambiente com o prefixo `PET_ADOPTION_`, como `PET_ADOPTION_PATHS__DATA`. As opções da linha de comando, como `--data-path`, valem só para aquela execução e sobrescrevem tudo.
+
 ## Saiba mais
 
 - [Registro de mudanças](CHANGELOG.md)

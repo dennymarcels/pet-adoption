@@ -6,11 +6,17 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 ## [Não lançado]
 
+## [0.4.0] - 2026-10-23
+
 ### Adicionado
 
 - Configuração em camadas com o Pydantic Settings: `configs/base.yaml`, `.env` e variáveis de ambiente com o prefixo `PET_ADOPTION_`, validadas ao serem lidas.
 - `.env.example`, com as variáveis disponíveis, inclusive a chave de acesso da API, um segredo protegido com `SecretStr`.
 - Registro de decisão sobre a configuração.
+
+### Modificado
+
+- A linha de comando e o notebook passam a ler os caminhos da configuração; as opções `--data-path` e `--model-path` continuam disponíveis.
 
 ## [0.3.0] - 2026-10-21
 
@@ -52,7 +58,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 - README, licença MIT, guia de contribuição e este registro de mudanças.
 - Registros de decisões de arquitetura em `docs/adr/`.
 
-[Não lançado]: ../../compare/v0.3.0...HEAD
+[Não lançado]: ../../compare/v0.4.0...HEAD
+[0.4.0]: ../../compare/v0.3.0...v0.4.0
 [0.3.0]: ../../compare/v0.2.0...v0.3.0
 [0.2.0]: ../../compare/v0.1.0...v0.2.0
 [0.1.0]: ../../releases/tag/v0.1.0
