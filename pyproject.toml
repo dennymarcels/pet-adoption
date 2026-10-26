@@ -1,6 +1,6 @@
 [project]
 name = "pet-adoption"
-version = "0.4.0"
+version = "0.5.0"
 description = "Previsão de adoção rápida de pets a partir dos dados do anúncio."
 readme = "README.md"
 license = "MIT"
@@ -13,6 +13,7 @@ dependencies = [
     "pandas>=3.0.6",
     "pydantic-settings[yaml]>=2.16.0",
     "scikit-learn>=1.9.1",
+    "structlog>=26.1.0",
     "typer>=0.27.3",
 ]
 

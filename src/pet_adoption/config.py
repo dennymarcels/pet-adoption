@@ -1,9 +1,10 @@
 """Configuração do projeto, lida em camadas e validada."""
 
-__all__ = ["PathsSettings", "Settings", "get_settings"]
+__all__ = ["PathsSettings", "LoggingSettings", "Settings", "get_settings"]
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, FilePath, SecretStr, field_validator
 from pydantic_settings import (
@@ -31,6 +32,14 @@ class PathsSettings(BaseModel):
         return path if path.is_absolute() else _PROJECT_ROOT / path
 
 
+class LoggingSettings(BaseModel):
+    """Registros do programa, obrigatórios: vêm de `configs/base.yaml`."""
+
+    level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+    # console: legível no terminal; json: uma linha por evento, para máquinas
+    format: Literal["console", "json"]
+
+
 class Settings(BaseSettings):
     """Configuração do `pet-adoption`.
 
@@ -47,6 +56,7 @@ class Settings(BaseSettings):
     )
 
     paths: PathsSettings
+    logging: LoggingSettings
     # Chave de acesso à API de predição: um segredo, lido do .env ou do ambiente,
     # nunca do arquivo versionado. Reservada para a API, ainda não usada.
     api_key: SecretStr | None = None

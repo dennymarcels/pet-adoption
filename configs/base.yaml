@@ -4,3 +4,6 @@
 paths:
   data: data/raw/pets_adoption_br.csv
   model: artifacts/model.joblib
+logging:
+  level: INFO
+  format: console  # legível no terminal; em produção, json

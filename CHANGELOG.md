@@ -6,6 +6,18 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 ## [Não lançado]
 
+## [0.5.0] - 2026-10-26
+
+### Adicionado
+
+- Registros estruturados com o structlog: eventos com nível, hora, comando e identificador da execução, legíveis no terminal ou em JSON, conforme a configuração.
+- Grupo `logging` na configuração, com o nível mínimo e o formato dos registros.
+- Registro de decisão sobre os registros.
+
+### Modificado
+
+- As mensagens sobre a execução saem dos comandos e viram eventos na saída de erro; as métricas da avaliação continuam na saída padrão.
+
 ## [0.4.0] - 2026-10-23
 
 ### Adicionado
@@ -58,7 +70,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 - README, licença MIT, guia de contribuição e este registro de mudanças.
 - Registros de decisões de arquitetura em `docs/adr/`.
 
-[Não lançado]: ../../compare/v0.4.0...HEAD
+[Não lançado]: ../../compare/v0.5.0...HEAD
+[0.5.0]: ../../compare/v0.4.0...v0.5.0
 [0.4.0]: ../../compare/v0.3.0...v0.4.0
 [0.3.0]: ../../compare/v0.2.0...v0.3.0
 [0.2.0]: ../../compare/v0.1.0...v0.2.0

@@ -1,23 +1,42 @@
 """Linha de comando do `pet-adoption`: treino, avaliação e predição."""
 
-__all__ = ["app", "prepare_data", "train", "evaluate", "predict", "main"]
+__all__ = ["app", "start", "prepare_data", "train", "evaluate", "predict", "main"]
 
 from pathlib import Path
+from uuid import uuid4
 
 import pandas as pd
+import structlog
 import typer
 
-from pet_adoption.config import get_settings
+from pet_adoption.config import Settings, get_settings
 from pet_adoption.data.clean import add_target, clean
 from pet_adoption.data.extract import load_listings
 from pet_adoption.data.split import split
 from pet_adoption.features.derive import add_derived_features
+from pet_adoption.logs import configure_logging
 from pet_adoption.models.evaluate import evaluate as evaluate_model
 from pet_adoption.models.persist import load_model, save_model
 from pet_adoption.models.predict import predict_proba
 from pet_adoption.models.train import train as train_model
 
 app = typer.Typer(help="Previsão de adoção rápida de pets.")
+_logger = structlog.get_logger(__name__)
+
+
+def start(command: str) -> Settings:
+    """Lê a configuração, configura os registros e identifica a execução.
+
+    Args:
+        command: o nome do comando, repetido em todos os eventos da execução.
+
+    Returns:
+        A configuração do projeto.
+    """
+    settings = get_settings()
+    configure_logging(settings.logging)
+    structlog.contextvars.bind_contextvars(command=command, run_id=uuid4().hex[:8])
+    return settings
 
 
 def prepare_data(data_path: Path) -> pd.DataFrame:
@@ -38,20 +57,19 @@ def train(data_path: Path | None = None, model_path: Path | None = None) -> None
 
     Sem as opções, os caminhos vêm da configuração.
     """
-    paths = get_settings().paths
-    model_path = model_path or paths.model
+    paths = start("train").paths
     train_data, _ = split(prepare_data(data_path or paths.data))
-    save_model(train_model(train_data), model_path)
-    typer.echo(f"Modelo salvo em {model_path}")
+    save_model(train_model(train_data), model_path or paths.model)
 
 
 @app.command()
 def evaluate(data_path: Path | None = None, model_path: Path | None = None) -> None:
     """Avalia o modelo salvo no conjunto de teste.
 
-    Sem as opções, os caminhos vêm da configuração.
+    Sem as opções, os caminhos vêm da configuração. As métricas são o
+    resultado do comando, e por isso saem na saída padrão, e não nos registros.
     """
-    paths = get_settings().paths
+    paths = start("evaluate").paths
     _, test_data = split(prepare_data(data_path or paths.data))
     metrics = evaluate_model(load_model(model_path or paths.model), test_data)
     for name, value in metrics.items():
@@ -66,13 +84,14 @@ def predict(
 
     Sem a opção, o caminho do modelo vem da configuração.
     """
+    paths = start("predict").paths
     listings = load_listings(input_path)
-    model = load_model(model_path or get_settings().paths.model)
+    model = load_model(model_path or paths.model)
     probabilities = predict_proba(model, listings)
     pd.DataFrame({"id_pet": listings["id_pet"], "proba": probabilities}).to_csv(
         output_path, index=False
     )
-    typer.echo(f"Predições salvas em {output_path}")
+    _logger.info("predictions_saved", path=str(output_path), rows=len(listings))
 
 
 def main() -> None:

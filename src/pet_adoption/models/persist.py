@@ -5,7 +5,10 @@ __all__ = ["save_model", "load_model"]
 from pathlib import Path
 
 import joblib
+import structlog
 from sklearn.pipeline import Pipeline
+
+_logger = structlog.get_logger(__name__)
 
 
 def save_model(model: Pipeline, path: Path) -> None:
@@ -17,6 +20,7 @@ def save_model(model: Pipeline, path: Path) -> None:
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(model, path)
+    _logger.info("model_saved", path=str(path))
 
 
 def load_model(path: Path) -> Pipeline:
@@ -28,4 +32,6 @@ def load_model(path: Path) -> Pipeline:
     Returns:
         O pipeline treinado.
     """
-    return joblib.load(path)
+    model: Pipeline = joblib.load(path)
+    _logger.info("model_loaded", path=str(path))
+    return model

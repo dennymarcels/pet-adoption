@@ -32,6 +32,10 @@ O notebook de prova de conceito, em `notebooks/pet_adoption_poc.ipynb`, usa as f
 
 Os caminhos usados pelo projeto ficam em `configs/base.yaml`. Para mudá-los na sua máquina, copie o `.env.example` para `.env` e ajuste os valores; em outros ambientes, use variáveis de ambiente com o prefixo `PET_ADOPTION_`, como `PET_ADOPTION_PATHS__DATA`. As opções da linha de comando, como `--data-path`, valem só para aquela execução e sobrescrevem tudo.
 
+## Registros
+
+Os comandos registram o que acontece na saída de erro, e o resultado, como as métricas da avaliação, na saída padrão. O nível mínimo e o formato ficam no grupo `logging` do `configs/base.yaml`: `console`, legível no terminal, ou `json`, uma linha por evento, para ferramentas de observabilidade. Para ver os detalhes de uma execução, use `PET_ADOPTION_LOGGING__LEVEL=DEBUG`.
+
 ## Saiba mais
 
 - [Registro de mudanças](CHANGELOG.md)

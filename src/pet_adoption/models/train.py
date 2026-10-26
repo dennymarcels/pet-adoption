@@ -3,6 +3,7 @@
 __all__ = ["build_model", "train"]
 
 import pandas as pd
+import structlog
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
@@ -17,6 +18,8 @@ from pet_adoption.features.columns import (
     NUMERIC_WITH_MISSING,
     TARGET,
 )
+
+_logger = structlog.get_logger(__name__)
 
 
 def build_model() -> Pipeline:
@@ -90,4 +93,5 @@ def train(train_data: pd.DataFrame) -> Pipeline:
     """
     model = build_model()
     model.fit(train_data[FEATURES], train_data[TARGET])
+    _logger.info("model_trained", rows=len(train_data))
     return model

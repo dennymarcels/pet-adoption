@@ -5,6 +5,9 @@ __all__ = ["load_listings"]
 from pathlib import Path
 
 import pandas as pd
+import structlog
+
+_logger = structlog.get_logger(__name__)
 
 
 def load_listings(path: Path) -> pd.DataFrame:
@@ -16,4 +19,6 @@ def load_listings(path: Path) -> pd.DataFrame:
     Returns:
         Os anúncios, com as colunas da base.
     """
-    return pd.read_csv(path)
+    listings = pd.read_csv(path)
+    _logger.info("listings_loaded", path=str(path), rows=len(listings))
+    return listings
