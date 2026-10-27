@@ -23,8 +23,9 @@ class PathsSettings(BaseModel):
 
     data: FilePath
     model: Path
+    quarantine: Path
 
-    @field_validator("data", "model", mode="before")
+    @field_validator("data", "model", "quarantine", mode="before")
     @classmethod
     def resolve_from_root(cls, value: str | Path) -> Path:
         """Interpreta os caminhos relativos a partir da raiz do repositório."""

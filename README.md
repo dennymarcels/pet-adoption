@@ -32,6 +32,10 @@ O notebook de prova de conceito, em `notebooks/pet_adoption_poc.ipynb`, usa as f
 
 Os caminhos usados pelo projeto ficam em `configs/base.yaml`. Para mudá-los na sua máquina, copie o `.env.example` para `.env` e ajuste os valores; em outros ambientes, use variáveis de ambiente com o prefixo `PET_ADOPTION_`, como `PET_ADOPTION_PATHS__DATA`. As opções da linha de comando, como `--data-path`, valem só para aquela execução e sobrescrevem tudo.
 
+## Validação dos dados
+
+Antes do treino e da avaliação, os anúncios são validados por schemas do Pandera, em `src/pet_adoption/data/schemas.py`. Um problema estrutural, como uma coluna que falta, interrompe o comando. As linhas com problemas pontuais, como uma espécie desconhecida ou uma identificação repetida, vão para a quarentena, em `data/quarantine/listings.csv`, com o motivo na coluna `motivo`, e o comando segue com as válidas; se a quarentena passar de 5% dos anúncios, o comando falha.
+
 ## Registros
 
 Os comandos registram o que acontece na saída de erro, e o resultado, como as métricas da avaliação, na saída padrão. O nível mínimo e o formato ficam no grupo `logging` do `configs/base.yaml`: `console`, legível no terminal, ou `json`, uma linha por evento, para ferramentas de observabilidade. Para ver os detalhes de uma execução, use `PET_ADOPTION_LOGGING__LEVEL=DEBUG`.

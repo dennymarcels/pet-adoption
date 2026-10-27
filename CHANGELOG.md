@@ -6,6 +6,15 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 ## [Não lançado]
 
+## [0.6.0] - 2026-10-26
+
+### Adicionado
+
+- Validação dos anúncios com o Pandera: um schema para os dados brutos e outro para os tratados.
+- Quarentena das linhas inválidas em `data/quarantine/listings.csv`, com o motivo; o comando falha se a quarentena passar de 5% dos anúncios ou se faltar uma coluna.
+- Constantes de domínio em `data/domain.py`, a fonte única para os schemas e a limpeza.
+- Caminho da quarentena na configuração e registro de decisão sobre a validação.
+
 ## [0.5.0] - 2026-10-26
 
 ### Adicionado
@@ -70,7 +79,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 - README, licença MIT, guia de contribuição e este registro de mudanças.
 - Registros de decisões de arquitetura em `docs/adr/`.
 
-[Não lançado]: ../../compare/v0.5.0...HEAD
+[Não lançado]: ../../compare/v0.6.0...HEAD
+[0.6.0]: ../../compare/v0.5.0...v0.6.0
 [0.5.0]: ../../compare/v0.4.0...v0.5.0
 [0.4.0]: ../../compare/v0.3.0...v0.4.0
 [0.3.0]: ../../compare/v0.2.0...v0.3.0

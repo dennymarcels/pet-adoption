@@ -10,3 +10,6 @@ artifacts/
 
 # Configuração local: o .env tem valores da máquina e, mais adiante, segredos
 .env
+
+# Quarentena da validação: regravada a cada execução (versionada com os dados no Capítulo 3.5)
+data/quarantine/

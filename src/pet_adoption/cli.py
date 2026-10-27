@@ -13,6 +13,7 @@ from pet_adoption.config import Settings, get_settings
 from pet_adoption.data.clean import add_target, clean
 from pet_adoption.data.extract import load_listings
 from pet_adoption.data.split import split
+from pet_adoption.data.validate import validate_clean, validate_raw
 from pet_adoption.features.derive import add_derived_features
 from pet_adoption.logs import configure_logging
 from pet_adoption.models.evaluate import evaluate as evaluate_model
@@ -39,16 +40,18 @@ def start(command: str) -> Settings:
     return settings
 
 
-def prepare_data(data_path: Path) -> pd.DataFrame:
-    """Lê os anúncios e aplica o alvo, a limpeza e os atributos derivados.
+def prepare_data(data_path: Path, quarantine_path: Path) -> pd.DataFrame:
+    """Lê e valida os anúncios e aplica o alvo, a limpeza e os atributos derivados.
 
     Args:
         data_path: caminho do CSV dos anúncios.
+        quarantine_path: caminho do CSV da quarentena, com as linhas inválidas.
 
     Returns:
-        Os anúncios tratados, prontos para a separação em treino e teste.
+        Os anúncios válidos e tratados, prontos para a separação em treino e teste.
     """
-    return add_derived_features(clean(add_target(load_listings(data_path))))
+    listings = validate_raw(load_listings(data_path), quarantine_path)
+    return add_derived_features(validate_clean(clean(add_target(listings))))
 
 
 @app.command()
@@ -58,7 +61,7 @@ def train(data_path: Path | None = None, model_path: Path | None = None) -> None
     Sem as opções, os caminhos vêm da configuração.
     """
     paths = start("train").paths
-    train_data, _ = split(prepare_data(data_path or paths.data))
+    train_data, _ = split(prepare_data(data_path or paths.data, paths.quarantine))
     save_model(train_model(train_data), model_path or paths.model)
 
 
@@ -70,7 +73,7 @@ def evaluate(data_path: Path | None = None, model_path: Path | None = None) -> N
     resultado do comando, e por isso saem na saída padrão, e não nos registros.
     """
     paths = start("evaluate").paths
-    _, test_data = split(prepare_data(data_path or paths.data))
+    _, test_data = split(prepare_data(data_path or paths.data, paths.quarantine))
     metrics = evaluate_model(load_model(model_path or paths.model), test_data)
     for name, value in metrics.items():
         typer.echo(f"{name}: {value:.3f}")

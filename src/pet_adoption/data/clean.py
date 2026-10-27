@@ -1,15 +1,13 @@
 """Regras determinísticas de limpeza dos anúncios."""
 
-__all__ = ["MAX_ADOPTION_FEE", "MAX_QUANTITY", "AGE_SENTINEL", "add_target", "clean"]
+__all__ = ["add_target", "clean"]
 
 import pandas as pd
 import structlog
 
-_logger = structlog.get_logger(__name__)
+from pet_adoption.data.domain import AGE_SENTINEL, MAX_ADOPTION_FEE, MAX_QUANTITY
 
-MAX_ADOPTION_FEE = 1000.0  # acima disso, erro de digitação
-MAX_QUANTITY = 10  # anúncios com mais animais que isso são erro de cadastro
-AGE_SENTINEL = 999  # valor usado pelo sistema de origem para "não preenchido"
+_logger = structlog.get_logger(__name__)
 
 
 def add_target(listings: pd.DataFrame) -> pd.DataFrame:
