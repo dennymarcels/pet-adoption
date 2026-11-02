@@ -1,0 +1,37 @@
+"""Testes do alvo e das regras de limpeza."""
+
+import pytest
+from conftest import ListingFactory
+
+from pet_adoption.data.clean import add_target, clean
+from pet_adoption.data.domain import AGE_SENTINEL, MAX_ADOPTION_FEE, MAX_QUANTITY
+
+
+def test_add_target_maps_yes_and_no(make_listings: ListingFactory) -> None:
+    listings = make_listings({"adotado_rapido": "Sim"}, {"adotado_rapido": "Nao"})
+    assert add_target(listings)["alvo"].tolist() == [1, 0]
+
+
+@pytest.mark.parametrize("age", [-1.0, float(AGE_SENTINEL)])
+def test_invalid_age_becomes_missing(make_listings: ListingFactory, age: float) -> None:
+    assert clean(make_listings({"idade_meses": age}))["idade_meses"].isna().all()
+
+
+@pytest.mark.parametrize("age", [0.0, 24.0])
+def test_valid_age_is_kept(make_listings: ListingFactory, age: float) -> None:
+    assert clean(make_listings({"idade_meses": age}))["idade_meses"].tolist() == [age]
+
+
+@pytest.mark.parametrize(
+    ("column", "value"),
+    [("quantidade", MAX_QUANTITY + 1), ("taxa_adocao", MAX_ADOPTION_FEE + 1)],
+)
+def test_value_above_limit_becomes_missing(
+    make_listings: ListingFactory, column: str, value: float
+) -> None:
+    assert clean(make_listings({column: value}))[column].isna().all()
+
+
+@pytest.mark.parametrize("size", ["MEDIO", "medio", "Medio"])
+def test_size_is_capitalized(make_listings: ListingFactory, size: str) -> None:
+    assert clean(make_listings({"porte": size}))["porte"].tolist() == ["Medio"]

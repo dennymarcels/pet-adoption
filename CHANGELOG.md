@@ -6,6 +6,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 ## [Não lançado]
 
+### Adicionado
+
+- Testes de unidade da limpeza e uma fábrica de anúncios para os testes.
+
 ## [0.6.0] - 2026-10-26
 
 ### Adicionado

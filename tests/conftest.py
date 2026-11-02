@@ -1,0 +1,46 @@
+"""Fixtures compartilhadas pelos testes."""
+
+from collections.abc import Callable
+from typing import Any
+
+import pandas as pd
+import pytest
+
+# um anúncio válido, no formato da base, que cada teste ajusta no que importa
+VALID_LISTING: dict[str, Any] = {
+    "tipo": "Cachorro",
+    "raca": "Vira-lata",
+    "cor": "Caramelo",
+    "porte": "Medio",
+    "sexo": "Macho",
+    "idade_meses": 24.0,
+    "nome": "Rex",
+    "vacinado": "Sim",
+    "vermifugado": "Sim",
+    "castrado": "Nao",
+    "taxa_adocao": 50.0,
+    "quantidade": 1,
+    "descricao": "Brincalhão e carinhoso.",
+    "dias_desde_listagem": 10.0,
+    "adotado_rapido": "Sim",
+}
+
+ListingFactory = Callable[..., pd.DataFrame]
+
+
+@pytest.fixture
+def make_listings() -> ListingFactory:
+    """Fábrica de anúncios: um por dicionário de mudanças, sobre o anúncio válido.
+
+    Cada anúncio recebe uma identificação própria, a menos que a mudança a traga.
+    """
+
+    def factory(*changes: dict[str, Any]) -> pd.DataFrame:
+        return pd.DataFrame(
+            [
+                {"id_pet": f"P{number:05d}"} | VALID_LISTING | change
+                for number, change in enumerate(changes or ({},), start=1)
+            ]
+        )
+
+    return factory

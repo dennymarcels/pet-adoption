@@ -44,6 +44,8 @@ exclude-newer = "2026-10-14T23:59:59Z"
 
 [tool.mypy]
 files = ["src", "tests"]
+# onde o mypy deve procurar os módulos: o pacote, em src, e os de tests, como o conftest.py
+mypy_path = ["src", "tests"]
 # entende os modelos do Pydantic, inclusive os campos das configurações
 plugins = ["pydantic.mypy"]
 # o modo estrito, em todo o código verificado: o pacote e os testes
