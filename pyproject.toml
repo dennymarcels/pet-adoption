@@ -1,6 +1,6 @@
 [project]
 name = "pet-adoption"
-version = "0.6.0"
+version = "0.6.1"
 description = "Previsão de adoção rápida de pets a partir dos dados do anúncio."
 readme = "README.md"
 license = "MIT"
@@ -23,6 +23,7 @@ pet-adoption = "pet_adoption.cli:app"
 
 [dependency-groups]
 dev = [
+    "hypothesis>=6.169.2",
     "jupyter>=1.1.1",
     "matplotlib>=3.11.2",
     "mypy>=2.4.0",

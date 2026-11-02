@@ -1,7 +1,10 @@
 """Testes do alvo e das regras de limpeza."""
 
+import pandas as pd
 import pytest
 from conftest import ListingFactory
+from hypothesis import given
+from hypothesis import strategies as st
 
 from pet_adoption.data.clean import add_target, clean
 from pet_adoption.data.domain import AGE_SENTINEL, MAX_ADOPTION_FEE, MAX_QUANTITY
@@ -35,3 +38,12 @@ def test_value_above_limit_becomes_missing(
 @pytest.mark.parametrize("size", ["MEDIO", "medio", "Medio"])
 def test_size_is_capitalized(make_listings: ListingFactory, size: str) -> None:
     assert clean(make_listings({"porte": size}))["porte"].tolist() == ["Medio"]
+
+
+@given(ages=st.lists(st.floats(allow_nan=False, allow_infinity=False), min_size=1))
+def test_clean_never_leaves_negative_or_sentinel_age(ages: list[float]) -> None:
+    listings = pd.DataFrame(
+        {"idade_meses": ages, "porte": "Medio", "quantidade": 1, "taxa_adocao": 0.0}
+    )
+    cleaned = clean(listings)["idade_meses"].dropna()
+    assert not (cleaned.lt(0) | cleaned.eq(AGE_SENTINEL)).any()

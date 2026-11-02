@@ -6,9 +6,16 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 ## [Não lançado]
 
+## [0.6.1] - 2026-11-02
+
+### Corrigido
+
+- Um nome vazio ou só com espaços deixa de contar como nome no atributo `tem_nome`.
+
 ### Adicionado
 
 - Testes de unidade da limpeza e uma fábrica de anúncios para os testes.
+- Testes de unidade dos atributos derivados e testes baseados em propriedades, com o Hypothesis.
 
 ## [0.6.0] - 2026-10-26
 
@@ -83,7 +90,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 - README, licença MIT, guia de contribuição e este registro de mudanças.
 - Registros de decisões de arquitetura em `docs/adr/`.
 
-[Não lançado]: ../../compare/v0.6.0...HEAD
+[Não lançado]: ../../compare/v0.6.1...HEAD
+[0.6.1]: ../../compare/v0.6.0...v0.6.1
 [0.6.0]: ../../compare/v0.5.0...v0.6.0
 [0.5.0]: ../../compare/v0.4.0...v0.5.0
 [0.4.0]: ../../compare/v0.3.0...v0.4.0
