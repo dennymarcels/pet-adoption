@@ -1,10 +1,12 @@
 """Fixtures compartilhadas pelos testes."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pandas as pd
 import pytest
+
+from pet_adoption.config import get_settings
 
 # um anúncio válido, no formato da base, que cada teste ajusta no que importa
 VALID_LISTING: dict[str, Any] = {
@@ -44,3 +46,11 @@ def make_listings() -> ListingFactory:
         )
 
     return factory
+
+
+@pytest.fixture(autouse=True)
+def fresh_settings() -> Iterator[None]:
+    """Limpa o cache da configuração antes e depois de cada teste."""
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()

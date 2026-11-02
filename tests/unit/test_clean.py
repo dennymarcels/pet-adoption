@@ -5,6 +5,7 @@ import pytest
 from conftest import ListingFactory
 from hypothesis import given
 from hypothesis import strategies as st
+from structlog.testing import capture_logs
 
 from pet_adoption.data.clean import add_target, clean
 from pet_adoption.data.domain import AGE_SENTINEL, MAX_ADOPTION_FEE, MAX_QUANTITY
@@ -47,3 +48,24 @@ def test_clean_never_leaves_negative_or_sentinel_age(ages: list[float]) -> None:
     )
     cleaned = clean(listings)["idade_meses"].dropna()
     assert not (cleaned.lt(0) | cleaned.eq(AGE_SENTINEL)).any()
+
+
+def test_cleaning_logs_how_many_values_became_missing(
+    make_listings: ListingFactory,
+) -> None:
+    listings = make_listings(
+        {"idade_meses": -1.0}, {"idade_meses": 999.0, "quantidade": 11}
+    )
+
+    with capture_logs() as logs:
+        clean(listings)
+
+    assert logs == [
+        {
+            "event": "listings_cleaned",
+            "log_level": "info",
+            "invalid_age": 2,
+            "invalid_quantity": 1,
+            "invalid_fee": 0,
+        }
+    ]
