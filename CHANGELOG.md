@@ -6,6 +6,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 ## [Não lançado]
 
+### Adicionado
+
+- Testes de unidade da separação dos dados, do treino, da gravação e da leitura do modelo, da avaliação, da predição e do início dos comandos, com *mocks* para o modelo e o identificador da execução.
+
 ## [0.6.2] - 2026-11-02
 
 ### Corrigido

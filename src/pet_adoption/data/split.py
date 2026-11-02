@@ -21,11 +21,11 @@ def split(data: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     Returns:
         Os dados de treino e os de teste, nessa ordem.
     """
-    train_index, test_index = train_test_split(
-        data.index,
+    train_data, test_data = train_test_split(
+        data,
         test_size=_TEST_SIZE,
         stratify=data["alvo"],
         random_state=_RANDOM_STATE,
     )
-    _logger.debug("data_split", train_rows=len(train_index), test_rows=len(test_index))
-    return data.loc[train_index], data.loc[test_index]
+    _logger.debug("data_split", train_rows=len(train_data), test_rows=len(test_data))
+    return train_data, test_data

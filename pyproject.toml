@@ -31,6 +31,7 @@ dev = [
     "pre-commit>=4.7.0",
     "pytest>=9.1.1",
     "pytest-cov>=7.1.0",
+    "pytest-mock>=3.16.0",
     "ruff>=0.17.0",
     "rust-just>=1.58.0",
     "seaborn>=0.13.2",
@@ -83,7 +84,7 @@ convention = "google"
 [tool.coverage.report]
 # a suíte falha se a cobertura do pacote cair abaixo deste limite; quando a
 # cobertura subir, o limite sobe para logo abaixo dela, e nunca desce
-fail_under = 89
+fail_under = 92
 
 [tool.pytest.ini_options]
 # executa também os exemplos das docstrings do pacote; mede a cobertura do pacote

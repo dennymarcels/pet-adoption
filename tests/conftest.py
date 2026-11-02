@@ -7,6 +7,8 @@ import pandas as pd
 import pytest
 
 from pet_adoption.config import get_settings
+from pet_adoption.data.clean import add_target, clean
+from pet_adoption.features.derive import add_derived_features
 
 # um anúncio válido, no formato da base, que cada teste ajusta no que importa
 VALID_LISTING: dict[str, Any] = {
@@ -44,6 +46,19 @@ def make_listings() -> ListingFactory:
                 for number, change in enumerate(changes or ({},), start=1)
             ]
         )
+
+    return factory
+
+
+@pytest.fixture
+def make_prepared_data(make_listings: ListingFactory) -> ListingFactory:
+    """Fábrica de dados tratados, com o alvo e os atributos derivados.
+
+    Recebe as mesmas mudanças da fábrica de anúncios.
+    """
+
+    def factory(*changes: dict[str, Any]) -> pd.DataFrame:
+        return add_derived_features(clean(add_target(make_listings(*changes))))
 
     return factory
 
