@@ -6,9 +6,17 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 ## [Não lançado]
 
+## [0.6.2] - 2026-11-02
+
+### Corrigido
+
+- A validação dos dados tratados aceita a quantidade inteira, quando nenhuma quantidade passa do limite; antes, um lote assim interrompia o pipeline.
+
 ### Adicionado
 
 - Testes de unidade de todas as regras da validação, da configuração, dos registros e dos eventos registrados pela validação e pela limpeza.
+- Teste de integração, a medição da cobertura, com um limite mínimo, e os marcadores `integration` e `slow`.
+- Receita `test-fast`, que roda só os testes rápidos.
 
 ## [0.6.1] - 2026-11-02
 
@@ -94,7 +102,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 - README, licença MIT, guia de contribuição e este registro de mudanças.
 - Registros de decisões de arquitetura em `docs/adr/`.
 
-[Não lançado]: ../../compare/v0.6.1...HEAD
+[Não lançado]: ../../compare/v0.6.2...HEAD
+[0.6.2]: ../../compare/v0.6.1...v0.6.2
 [0.6.1]: ../../compare/v0.6.0...v0.6.1
 [0.6.0]: ../../compare/v0.5.0...v0.6.0
 [0.5.0]: ../../compare/v0.4.0...v0.5.0

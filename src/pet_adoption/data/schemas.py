@@ -69,6 +69,9 @@ class CleanListingSchema(pa.DataFrameModel):
 
     porte: Series[str] = pa.Field(isin=SIZES)
     idade_meses: Series[float] = pa.Field(ge=0, nullable=True)
-    quantidade: Series[float] = pa.Field(ge=1, le=MAX_QUANTITY, nullable=True)
+    # inteira quando nenhuma quantidade passa do limite; com decimais quando passa
+    quantidade: Series[float] = pa.Field(
+        ge=1, le=MAX_QUANTITY, nullable=True, coerce=True
+    )
     taxa_adocao: Series[float] = pa.Field(ge=0, le=MAX_ADOPTION_FEE, nullable=True)
     alvo: Series[int] = pa.Field(isin=(0, 1))

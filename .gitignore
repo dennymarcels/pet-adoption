@@ -13,3 +13,6 @@ artifacts/
 
 # Quarentena da validação: regravada a cada execução (versionada com os dados no Capítulo 3.5)
 data/quarantine/
+
+# Testes: dados da cobertura
+.coverage

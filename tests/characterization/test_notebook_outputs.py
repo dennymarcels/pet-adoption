@@ -17,6 +17,9 @@ from pet_adoption.models.train import train
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
+# compara o pipeline com as saídas do notebook: um teste de regressão, mais lento
+pytestmark = [pytest.mark.integration, pytest.mark.slow]
+
 # o anúncio de exemplo da Seção 10 do notebook
 NEW_LISTING = pd.DataFrame(
     [

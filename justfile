@@ -15,6 +15,10 @@ typecheck:
 test:
     uv run pytest
 
+# Executa só os testes rápidos, sem medir a cobertura
+test-fast:
+    uv run pytest -m "not slow" --no-cov
+
 # Treina o modelo e o salva em artifacts/
 train:
     uv run pet-adoption train

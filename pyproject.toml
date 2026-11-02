@@ -1,6 +1,6 @@
 [project]
 name = "pet-adoption"
-version = "0.6.1"
+version = "0.6.2"
 description = "Previsão de adoção rápida de pets a partir dos dados do anúncio."
 readme = "README.md"
 license = "MIT"
@@ -30,6 +30,7 @@ dev = [
     "pandas-stubs>=3.0.5.260914",
     "pre-commit>=4.7.0",
     "pytest>=9.1.1",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.0",
     "rust-just>=1.58.0",
     "seaborn>=0.13.2",
@@ -79,7 +80,16 @@ convention = "google"
 "tests/**" = ["D"]
 "notebooks/**" = ["D"]
 
+[tool.coverage.report]
+# a suíte falha se a cobertura do pacote cair abaixo deste limite; quando a
+# cobertura subir, o limite sobe para logo abaixo dela, e nunca desce
+fail_under = 89
+
 [tool.pytest.ini_options]
-# executa também os exemplos das docstrings do pacote
-addopts = "--doctest-modules"
+# executa também os exemplos das docstrings do pacote; mede a cobertura do pacote
+addopts = "--doctest-modules --strict-markers --cov=pet_adoption --cov-report=term-missing"
 testpaths = ["tests", "src"]
+markers = [
+    "integration: testes que juntam várias partes do pipeline",
+    "slow: testes lentos, que treinam o modelo",
+]

@@ -28,6 +28,10 @@ Cada comando mostra as suas opções com `--help`. Os comandos do dia a dia tamb
 
 O notebook de prova de conceito, em `notebooks/pet_adoption_poc.ipynb`, usa as funções do pacote: abra-o no VS Code, selecione o ambiente `.venv` como kernel e execute todas as células.
 
+## Testes
+
+A suíte fica em `tests/`: testes de unidade em `tests/unit/`, de integração em `tests/integration/` e o teste de regressão, que compara o pipeline com as saídas do notebook, em `tests/characterization/`. Rode tudo, com a medição da cobertura, com `uv run just test`; a suíte falha se a cobertura do pacote ficar abaixo do limite. No dia a dia, `uv run just test-fast` roda só os testes rápidos, sem a cobertura.
+
 ## Configuração
 
 Os caminhos usados pelo projeto ficam em `configs/base.yaml`. Para mudá-los na sua máquina, copie o `.env.example` para `.env` e ajuste os valores; em outros ambientes, use variáveis de ambiente com o prefixo `PET_ADOPTION_`, como `PET_ADOPTION_PATHS__DATA`. As opções da linha de comando, como `--data-path`, valem só para aquela execução e sobrescrevem tudo.

@@ -32,3 +32,4 @@ A branch `main` é protegida: nenhuma mudança entra nela sem um pull request.
 - Nomes de pacotes, módulos, funções, variáveis, pastas e arquivos em inglês; documentação, comentários e mensagens em português.
 - Toda decisão de arquitetura nova ganha um registro em `docs/adr/`, no formato MADR.
 - Toda mudança que afeta quem usa o projeto entra no [registro de mudanças](CHANGELOG.md), na seção "Não lançado".
+- Todo código novo vem com testes. A cobertura do pacote não pode cair: quando ela subir, suba o limite `fail_under`, no `pyproject.toml`, para logo abaixo dela.
