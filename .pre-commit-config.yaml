@@ -1,6 +1,6 @@
-# Hooks executados pelo pre-commit antes de cada commit.
+# Hooks executados pelo pre-commit antes de cada commit e de cada push.
 # Instalação: uv run pre-commit install
-default_install_hook_types: [pre-commit, commit-msg]
+default_install_hook_types: [pre-commit, commit-msg, pre-push]
 default_stages: [pre-commit]
 
 repos:
@@ -55,3 +55,13 @@ repos:
     rev: v4.19.2
     hooks:
       - id: commitizen
+
+  # Testes rápidos, antes de cada push
+  - repo: local
+    hooks:
+      - id: test-fast
+        name: testes rápidos
+        entry: uv run just test-fast
+        language: unsupported
+        pass_filenames: false
+        stages: [pre-push]

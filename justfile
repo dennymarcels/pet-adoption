@@ -13,11 +13,15 @@ typecheck:
 
 # Executa os testes
 test:
-    uv run pytest
+    uv run pytest -m "not model"
 
 # Executa só os testes rápidos, sem medir a cobertura
 test-fast:
-    uv run pytest -m "not slow" --no-cov
+    uv run pytest -m "not slow and not model" --no-cov
+
+# Testa o modelo gravado pelo treino: rode depois de `just train`
+test-model:
+    uv run pytest -m model --no-cov
 
 # Treina o modelo e o salva em artifacts/
 train:

@@ -8,6 +8,9 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 ### Adicionado
 
+- Testes de ponta a ponta dos comandos de treino, de avaliação e de predição.
+- Testes do modelo treinado: o desempenho mínimo, no geral e por porte e espécie, a direção e a invariância das previsões, com a receita `test-model`.
+- Hook que roda os testes rápidos antes de cada push.
 - Testes de unidade da separação dos dados, do treino, da gravação e da leitura do modelo, da avaliação, da predição e do início dos comandos, com *mocks* para o modelo e o identificador da execução.
 
 ## [0.6.2] - 2026-11-02

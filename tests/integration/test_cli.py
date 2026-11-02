@@ -1,0 +1,60 @@
+"""Testes de ponta a ponta dos comandos de treino, de avaliação e de predição."""
+
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+from conftest import ListingFactory
+from pytest_mock import MockerFixture
+from sklearn.pipeline import Pipeline
+from typer.testing import CliRunner
+
+from pet_adoption.cli import app
+from pet_adoption.models.persist import load_model
+
+pytestmark = pytest.mark.integration
+
+
+def test_train_saves_a_model_that_evaluate_uses(
+    make_listings: ListingFactory, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv(
+        "PET_ADOPTION_PATHS__QUARANTINE", str(tmp_path / "quarantine.csv")
+    )
+    data_path, model_path = tmp_path / "listings.csv", tmp_path / "model.joblib"
+    # 50 anúncios, 40 adotados rápido: o bastante para separar, treinar e avaliar
+    make_listings(
+        *[{"adotado_rapido": "Sim"}] * 40, *[{"adotado_rapido": "Nao"}] * 10
+    ).to_csv(data_path, index=False)
+    options = ["--data-path", str(data_path), "--model-path", str(model_path)]
+
+    train = CliRunner().invoke(app, ["train", *options])
+    evaluate = CliRunner().invoke(app, ["evaluate", *options])
+
+    assert train.exit_code == 0
+    assert isinstance(load_model(model_path), Pipeline)
+    assert evaluate.exit_code == 0
+    for metric in ("roc_auc", "average_precision", "brier"):
+        assert f"{metric}:" in evaluate.stdout
+
+
+def test_predict_writes_the_model_probabilities(
+    mocker: MockerFixture, make_listings: ListingFactory, tmp_path: Path
+) -> None:
+    model = mocker.Mock()
+    model.predict_proba.return_value = np.array([[0.3, 0.7], [0.9, 0.1]])
+    load_model_mock = mocker.patch("pet_adoption.cli.load_model", return_value=model)
+    input_path, output_path = tmp_path / "listings.csv", tmp_path / "predictions.csv"
+    make_listings({"nome": "Rex"}, {"nome": None}).to_csv(input_path, index=False)
+
+    result = CliRunner().invoke(
+        app,
+        ["predict", str(input_path), str(output_path), "--model-path", "model.joblib"],
+    )
+
+    assert result.exit_code == 0
+    load_model_mock.assert_called_once_with(Path("model.joblib"))
+    predictions = pd.read_csv(output_path)
+    assert predictions["id_pet"].tolist() == ["P00001", "P00002"]
+    assert predictions["proba"].tolist() == [0.7, 0.1]

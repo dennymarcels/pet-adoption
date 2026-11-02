@@ -30,7 +30,7 @@ O notebook de prova de conceito, em `notebooks/pet_adoption_poc.ipynb`, usa as f
 
 ## Testes
 
-A suíte fica em `tests/`: testes de unidade em `tests/unit/`, de integração em `tests/integration/` e o teste de regressão, que compara o pipeline com as saídas do notebook, em `tests/characterization/`. Rode tudo, com a medição da cobertura, com `uv run just test`; a suíte falha se a cobertura do pacote ficar abaixo do limite. No dia a dia, `uv run just test-fast` roda só os testes rápidos, sem a cobertura.
+A suíte fica em `tests/`: testes de unidade em `tests/unit/`, de integração e de ponta a ponta em `tests/integration/`, os testes do modelo treinado em `tests/model/` e o teste de regressão, que compara o pipeline com as saídas do notebook, em `tests/characterization/`. Rode tudo, com a medição da cobertura, com `uv run just test`; a suíte falha se a cobertura do pacote ficar abaixo do limite. No dia a dia, `uv run just test-fast` roda só os testes rápidos, sem a cobertura; um hook do pre-commit os roda antes de cada push. Os testes do modelo rodam depois do treino, sobre o modelo gravado: `uv run just train` e, em seguida, `uv run just test-model`.
 
 ## Configuração
 

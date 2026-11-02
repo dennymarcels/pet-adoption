@@ -2,7 +2,7 @@
 
 ## Preparando o ambiente
 
-Siga a seção "Instalação" do [README](README.md) e, em seguida, instale os hooks de pré-commit, que verificam cada commit antes de ele ser criado:
+Siga a seção "Instalação" do [README](README.md) e, em seguida, instale os hooks de pré-commit, que verificam cada commit antes de ele ser criado e rodam os testes rápidos antes de cada push:
 
 ```bash
 uv run pre-commit install
