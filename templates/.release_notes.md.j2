@@ -1,0 +1,10 @@
+{#-
+  As notas do GitHub Release: as mesmas seções do registro de mudanças, com o
+  link da comparação com a versão anterior.
+-#}
+{%- set releases = context.history.released.values() | list -%}
+{%- set previous = releases[releases.index(release) + 1] -%}
+## {{ release.version.as_tag() }} ({{ release.tagged_date.strftime("%Y-%m-%d") }})
+{%- include ".changes.md.j2" %}
+
+**Comparação:** [{{ previous.version.as_tag() }}...{{ release.version.as_tag() }}](../../compare/{{ previous.version.as_tag() }}...{{ release.version.as_tag() }})

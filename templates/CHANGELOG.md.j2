@@ -1,0 +1,17 @@
+{#-
+  O registro de mudanças, em português. A cada versão, o python-semantic-release
+  lê o arquivo atual e insere a versão nova logo abaixo da marca de inserção; o
+  resto do arquivo, com as versões anteriores, continua como está.
+-#}
+{%- set parts = (ctx.prev_changelog_file | read_file).split(ctx.changelog_insertion_flag, 1) -%}
+{%- set releases = ctx.history.released.values() | list -%}
+{%- set release = releases[0] -%}
+{%- set previous = releases[1] -%}
+{{ parts[0] }}{{ ctx.changelog_insertion_flag }}
+{%- if "## [%s]" | format(release.version) not in parts[1] %}
+
+## [{{ release.version }}](../../compare/{{ previous.version.as_tag() }}...{{ release.version.as_tag() }}) - {{ release.tagged_date.strftime("%Y-%m-%d") }}
+{%- include ".changes.md.j2" %}
+{%- endif %}
+
+{{ parts[1] | trim }}

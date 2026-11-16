@@ -12,5 +12,5 @@
 
 ## Checklist
 
-- [ ] O registro de mudanças foi atualizado, na seção "Não lançado".
+- [ ] O título segue o padrão das mensagens e descreve a mudança para quem usa o projeto: ele vira a entrada do registro de mudanças.
 - [ ] A documentação afetada foi atualizada.

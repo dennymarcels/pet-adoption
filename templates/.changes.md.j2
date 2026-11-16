@@ -1,0 +1,28 @@
+{#-
+  As seções de uma versão, no formato do Keep a Changelog: `feat` em
+  "Adicionado", `fix` e `perf` em "Corrigido" e as mudanças incompatíveis em
+  "Modificado" (o `!` ou o rodapé `BREAKING CHANGE`). Os outros tipos não mudam
+  nada para quem usa o pacote e ficam de fora. Cada entrada é a descrição do
+  commit, com a inicial maiúscula.
+-#}
+{%- set sections = {"Adicionado": [], "Modificado": [], "Corrigido": []} -%}
+{%- for category, commits in release["elements"].items() -%}
+  {%- for commit in commits if commit.descriptions is defined -%}
+    {%- set text = commit.descriptions[0] -%}
+    {%- set entry = text[0] | upper ~ text[1:] -%}
+    {%- if commit.bump.name == "MAJOR" -%}
+      {%- set _ = sections["Modificado"].append(entry) -%}
+    {%- elif category == "features" -%}
+      {%- set _ = sections["Adicionado"].append(entry) -%}
+    {%- elif category in ["bug fixes", "performance improvements"] -%}
+      {%- set _ = sections["Corrigido"].append(entry) -%}
+    {%- endif -%}
+  {%- endfor -%}
+{%- endfor -%}
+{%- for title, entries in sections.items() if entries %}
+
+### {{ title }}
+{% for entry in entries %}
+- {{ entry }}.
+{%- endfor %}
+{%- endfor -%}

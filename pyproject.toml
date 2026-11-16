@@ -32,6 +32,7 @@ dev = [
     "pytest>=9.1.1",
     "pytest-cov>=7.1.0",
     "pytest-mock>=3.16.0",
+    "python-semantic-release>=10.7.0",
     "ruff>=0.17.0",
     "rust-just>=1.58.0",
     "seaborn>=0.13.2",
@@ -95,3 +96,37 @@ markers = [
     "slow: testes lentos, que treinam o modelo",
     "model: testes do modelo treinado, que rodam depois do treino",
 ]
+
+[tool.semantic_release]
+# onde fica a versão do projeto, atualizada a cada release
+version_toml = ["pyproject.toml:project.version"]
+# o formato das tags de versão, o mesmo das criadas à mão até a 0.6.2
+tag_format = "v{version}"
+# na fase 0.x, uma mudança incompatível sobe o número do meio: a 1.0.0 é decidida à mão
+allow_zero_version = true
+major_on_zero = false
+# o uv.lock também guarda a versão do projeto, e entra no commit da versão
+build_command = """
+uv lock --upgrade-package "$PACKAGE_NAME"
+git add uv.lock
+"""
+commit_message = "chore(release): lança a versão {version}"
+commit_author = "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
+
+[tool.semantic_release.branches.main]
+match = "main"
+
+[tool.semantic_release.changelog]
+# os modelos em português do registro de mudanças e das notas do GitHub Release
+template_dir = "templates"
+# a versão nova entra abaixo da marca de inserção, e o histórico é preservado
+mode = "update"
+insertion_flag = "<!-- versões -->"
+
+[tool.semantic_release.changelog.environment]
+# o registro termina com uma linha nova, como pede o hook end-of-file-fixer
+keep_trailing_newline = true
+
+[tool.semantic_release.remote]
+# o push do commit e da tag usa a chave de implantação do checkout, e não o token
+ignore_token_for_push = true

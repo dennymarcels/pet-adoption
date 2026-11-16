@@ -1,15 +1,15 @@
-# Integração contínua: a cada pull request e a cada push na main, os hooks do
-# pre-commit, a suíte nas versões do Python que o projeto aceita, a varredura
-# de vulnerabilidades das dependências e o título do pull request; toda
-# semana, só a varredura.
+# Integração contínua: a cada pull request e, chamada pelo release, a cada push
+# na main, os hooks do pre-commit, a suíte nas versões do Python que o projeto
+# aceita, a varredura de vulnerabilidades das dependências e o título do pull
+# request; toda semana, só a varredura.
 name: CI
 
 on:
   pull_request:
     # edited: confere de novo quando o título do pull request muda
     types: [opened, synchronize, reopened, edited]
-  push:
-    branches: [main]
+  # chamada pelo release.yml, a cada push na main
+  workflow_call:
   # toda segunda-feira, às 6h (UTC), só a varredura de vulnerabilidades: a
   # base cresce todo dia, e uma vulnerabilidade nova aparece mesmo sem nenhum
   # pull request
