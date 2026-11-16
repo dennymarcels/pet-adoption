@@ -6,6 +6,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 <!-- versões -->
 
+## [0.7.0](../../compare/v0.6.2...v0.7.0) - 2026-11-16
+
+### Adicionado
+
+- Mostra a versão instalada com a opção --version.
+
 ## [0.6.2] - 2026-11-02
 
 ### Corrigido
