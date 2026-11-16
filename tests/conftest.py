@@ -1,14 +1,21 @@
 """Fixtures compartilhadas pelos testes."""
 
+import os
 from collections.abc import Callable, Iterator
 from typing import Any
 
 import pandas as pd
 import pytest
+from hypothesis import settings
 
 from pet_adoption.config import get_settings
 from pet_adoption.data.clean import add_target, clean
 from pet_adoption.features.derive import add_derived_features
+
+# perfis dos testes baseados em propriedades: o padrão, com 100 exemplos, no dia
+# a dia; o "ci", com mais exemplos e sem limite de tempo, na integração contínua
+settings.register_profile("ci", max_examples=1000, deadline=None)
+settings.load_profile(os.getenv("HYPOTHESIS_PROFILE", "default"))
 
 # um anúncio válido, no formato da base, que cada teste ajusta no que importa
 VALID_LISTING: dict[str, Any] = {

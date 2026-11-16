@@ -1,0 +1,112 @@
+# Integração contínua: a cada pull request e a cada push na main, os hooks do
+# pre-commit, a suíte nas versões do Python que o projeto aceita, a varredura
+# de vulnerabilidades das dependências e o título do pull request; toda
+# semana, só a varredura.
+name: CI
+
+on:
+  pull_request:
+    # edited: confere de novo quando o título do pull request muda
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+  # toda segunda-feira, às 6h (UTC), só a varredura de vulnerabilidades: a
+  # base cresce todo dia, e uma vulnerabilidade nova aparece mesmo sem nenhum
+  # pull request
+  schedule:
+    - cron: "0 6 * * 1"
+  # o botão "Run workflow", na aba Actions: roda tudo
+  workflow_dispatch:
+
+# o token do workflow só lê o repositório
+permissions:
+  contents: read
+
+# uma execução por pull request: um push novo cancela a anterior; na main, a
+# execução seguinte espera a vez
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  quality:
+    name: Qualidade do código
+    # no agendamento, só a varredura
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # o gitleaks confere o histórico da branch
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.12.22"
+      - run: uv sync --locked
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+      - run: uv run pre-commit run --all-files --show-diff-on-failure
+      - run: uv run pre-commit run gitleaks-history --all-files --hook-stage manual
+      # o título do pull request vira a mensagem do commit na main: o mesmo hook
+      # das mensagens o confere
+      - name: Confere o título do pull request
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          echo "$TITLE" > "$RUNNER_TEMP/title.txt"
+          uv run pre-commit run commitizen --hook-stage commit-msg \
+            --commit-msg-filename "$RUNNER_TEMP/title.txt"
+
+  tests:
+    name: Testes (Python ${{ matrix.python-version }})
+    # no agendamento, só a varredura
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-26.04
+    strategy:
+      matrix:
+        python-version: ["3.12", "3.13", "3.14"]
+    env:
+      # mais exemplos nos testes baseados em propriedades (tests/conftest.py)
+      HYPOTHESIS_PROFILE: ci
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.12.22"
+          python-version: ${{ matrix.python-version }}
+      - run: uv sync --locked
+      - run: uv run just test
+
+  vulnerabilities:
+    name: Vulnerabilidades nas dependências
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.76.2
+          scan-type: fs
+          scanners: vuln
+          # barra as vulnerabilidades graves que já têm correção publicada
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+  # a única verificação exigida pela proteção da main: resume as outras (um job
+  # pulado, como no agendamento, não barra)
+  ci-result:
+    name: Integração contínua
+    if: always()
+    needs: [quality, tests, vulnerabilities]
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Barra se algum job falhou ou foi cancelado
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: |
+          echo "Algum job falhou ou foi cancelado."
+          exit 1
+      - name: Confirma que todos os jobs passaram
+        run: echo "Todos os jobs passaram."

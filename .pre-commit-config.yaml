@@ -49,6 +49,11 @@ repos:
     rev: v8.30.1
     hooks:
       - id: gitleaks
+      # Na integração contínua, onde nada está no stage: o histórico da branch
+      - id: gitleaks
+        alias: gitleaks-history
+        entry: gitleaks git --redact --verbose --log-opts=HEAD
+        stages: [manual]
 
   # Mensagem de commit no padrão Conventional Commits
   - repo: https://github.com/commitizen-tools/commitizen
