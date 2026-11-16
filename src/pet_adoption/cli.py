@@ -1,14 +1,25 @@
 """Linha de comando do `pet-adoption`: treino, avaliação e predição."""
 
-__all__ = ["app", "start", "prepare_data", "train", "evaluate", "predict", "main"]
+__all__ = [
+    "app",
+    "options",
+    "start",
+    "prepare_data",
+    "train",
+    "evaluate",
+    "predict",
+    "main",
+]
 
 from pathlib import Path
+from typing import Annotated
 from uuid import uuid4
 
 import pandas as pd
 import structlog
 import typer
 
+from pet_adoption import __version__
 from pet_adoption.config import Settings, get_settings
 from pet_adoption.data.clean import add_target, clean
 from pet_adoption.data.extract import load_listings
@@ -23,6 +34,28 @@ from pet_adoption.models.train import train as train_model
 
 app = typer.Typer(help="Previsão de adoção rápida de pets.")
 _logger = structlog.get_logger(__name__)
+
+
+def _show_version(value: bool) -> None:
+    """Mostra a versão instalada e encerra, quando a opção `--version` é usada."""
+    if value:
+        typer.echo(f"pet-adoption {__version__}")
+        raise typer.Exit()
+
+
+@app.callback()
+def options(
+    version: Annotated[
+        bool,
+        typer.Option(
+            "--version",
+            callback=_show_version,
+            is_eager=True,
+            help="Mostra a versão instalada e sai.",
+        ),
+    ] = False,
+) -> None:
+    """Opções da linha de comando, válidas antes de qualquer comando."""
 
 
 def start(command: str) -> Settings:

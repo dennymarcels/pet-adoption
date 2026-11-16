@@ -10,6 +10,7 @@ from pytest_mock import MockerFixture
 from sklearn.pipeline import Pipeline
 from typer.testing import CliRunner
 
+from pet_adoption import __version__
 from pet_adoption.cli import app
 from pet_adoption.models.persist import load_model
 
@@ -58,3 +59,10 @@ def test_predict_writes_the_model_probabilities(
     predictions = pd.read_csv(output_path)
     assert predictions["id_pet"].tolist() == ["P00001", "P00002"]
     assert predictions["proba"].tolist() == [0.7, 0.1]
+
+
+def test_version_option_shows_the_installed_version() -> None:
+    result = CliRunner().invoke(app, ["--version"])
+
+    assert result.exit_code == 0
+    assert result.stdout == f"pet-adoption {__version__}\n"

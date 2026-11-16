@@ -24,7 +24,7 @@ uv run pet-adoption evaluate
 uv run pet-adoption predict data/raw/pets_adoption_br.csv artifacts/predictions.csv
 ```
 
-Cada comando mostra as suas opções com `--help`. Os comandos do dia a dia também estão no `justfile`: `uv run just --list` lista todas as receitas.
+Cada comando mostra as suas opções com `--help`, e `uv run pet-adoption --version` mostra a versão instalada. Os comandos do dia a dia também estão no `justfile`: `uv run just --list` lista todas as receitas.
 
 O notebook de prova de conceito, em `notebooks/pet_adoption_poc.ipynb`, usa as funções do pacote: abra-o no VS Code, selecione o ambiente `.venv` como kernel e execute todas as células.
 
