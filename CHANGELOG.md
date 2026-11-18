@@ -6,6 +6,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 <!-- versões -->
 
+## [0.9.0](../../compare/v0.8.0...v0.9.0) - 2026-11-18
+
+### Adicionado
+
+- Sobrescreve o experimento pela linha de comando e registra a configuração usada.
+
 ## [0.8.0](../../compare/v0.7.0...v0.8.0) - 2026-11-18
 
 ### Adicionado
