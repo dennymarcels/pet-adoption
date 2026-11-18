@@ -36,6 +36,14 @@ A suíte fica em `tests/`: testes de unidade em `tests/unit/`, de integração e
 
 Os caminhos usados pelo projeto ficam em `configs/base.yaml`. Para mudá-los na sua máquina, copie o `.env.example` para `.env` e ajuste os valores; em outros ambientes, use variáveis de ambiente com o prefixo `PET_ADOPTION_`, como `PET_ADOPTION_PATHS__DATA`. As opções da linha de comando, como `--data-path`, valem só para aquela execução e sobrescrevem tudo.
 
+O modelo, os hiperparâmetros e a semente do treino ficam num arquivo de experimento, em `configs/experiments/`: um arquivo para cada modelo, validado antes do treino. O comando `train` treina o experimento de `paths.experiment`, a regressão logística, e a opção `--experiment-path` escolhe outro:
+
+```bash
+uv run pet-adoption train --experiment-path configs/experiments/random_forest.yaml
+```
+
+Os valores do experimento só vêm do arquivo: o `.env` e as variáveis de ambiente podem trocar o caminho do arquivo, como os outros caminhos, mas não um valor dele.
+
 ## Validação dos dados
 
 Antes do treino e da avaliação, os anúncios são validados por schemas do Pandera, em `src/pet_adoption/data/schemas.py`. Um problema estrutural, como uma coluna que falta, interrompe o comando. As linhas com problemas pontuais, como uma espécie desconhecida ou uma identificação repetida, vão para a quarentena, em `data/quarantine/listings.csv`, com o motivo na coluna `motivo`, e o comando segue com as válidas; se a quarentena passar de 5% dos anúncios, o comando falha.

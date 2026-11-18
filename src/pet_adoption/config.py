@@ -1,12 +1,23 @@
 """Configuração do projeto, lida em camadas e validada."""
 
-__all__ = ["PathsSettings", "LoggingSettings", "Settings", "get_settings"]
+__all__ = [
+    "PathsSettings",
+    "LoggingSettings",
+    "Settings",
+    "get_settings",
+    "DummySettings",
+    "LogisticRegressionSettings",
+    "RandomForestSettings",
+    "ModelSettings",
+    "ExperimentSettings",
+    "load_experiment",
+]
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, FilePath, SecretStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, FilePath, SecretStr, field_validator
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -24,8 +35,9 @@ class PathsSettings(BaseModel):
     data: FilePath
     model: Path
     quarantine: Path
+    experiment: FilePath
 
-    @field_validator("data", "model", "quarantine", mode="before")
+    @field_validator("data", "model", "quarantine", "experiment", mode="before")
     @classmethod
     def resolve_from_root(cls, value: str | Path) -> Path:
         """Interpreta os caminhos relativos a partir da raiz do repositório."""
@@ -84,3 +96,89 @@ class Settings(BaseSettings):
 def get_settings() -> Settings:
     """Lê a configuração uma vez só e devolve sempre a mesma instância."""
     return Settings()
+
+
+class DummySettings(BaseModel):
+    """A referência mínima: responde sem olhar os atributos do anúncio."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: Literal["dummy"]
+    strategy: Literal["most_frequent", "prior", "stratified", "uniform"]
+
+
+class LogisticRegressionSettings(BaseModel):
+    """A regressão logística, o modelo escolhido no notebook."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: Literal["logistic_regression"]
+    C: float = Field(gt=0)
+    max_iter: int = Field(ge=1)
+
+
+class RandomForestSettings(BaseModel):
+    """A floresta aleatória."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: Literal["random_forest"]
+    n_estimators: int = Field(ge=1)
+    min_samples_leaf: int = Field(ge=1)
+    max_depth: int | None = Field(ge=1)
+
+
+# o campo name diz qual classe valida o resto dos hiperparâmetros
+ModelSettings = Annotated[
+    DummySettings | LogisticRegressionSettings | RandomForestSettings,
+    Field(discriminator="name"),
+]
+
+
+class ExperimentSettings(BaseSettings):
+    """Configuração de um experimento de treino: o modelo e a semente.
+
+    O experimento muda o resultado do treino, e por isso só tem 2 fontes, da
+    mais forte para a mais fraca: os argumentos da classe e o arquivo do
+    experimento. O `.env` e as variáveis de ambiente não entram.
+    """
+
+    seed: int = Field(ge=0)
+    model: ModelSettings
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """Define as fontes: os argumentos da classe vencem o arquivo."""
+        return (init_settings, YamlConfigSettingsSource(settings_cls))
+
+
+def load_experiment(path: Path) -> ExperimentSettings:
+    """Lê e valida o experimento de um arquivo YAML.
+
+    Args:
+        path: caminho do arquivo do experimento.
+
+    Returns:
+        A configuração do experimento.
+
+    Raises:
+        FileNotFoundError: se o arquivo não existir.
+    """
+    # a fonte YAML ignora um arquivo que não existe: sem esta conferência, o
+    # erro seria o de campos obrigatórios ausentes
+    if not path.is_file():
+        raise FileNotFoundError(f"Arquivo do experimento não encontrado: {path}")
+
+    # o arquivo YAML é escolhido na execução, mas a classe só lê o do seu
+    # model_config: uma subclasse aponta para o arquivo escolhido
+    class ExperimentFromFile(ExperimentSettings):
+        model_config = SettingsConfigDict(yaml_file=path, title="ExperimentSettings")
+
+    return ExperimentFromFile()

@@ -5,11 +5,14 @@ __all__ = ["build_model", "train"]
 import pandas as pd
 import structlog
 from sklearn.compose import ColumnTransformer
+from sklearn.dummy import DummyClassifier
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
+from pet_adoption.config import ExperimentSettings
 from pet_adoption.features.columns import (
     CATEGORICAL_FEATURES,
     FEATURES,
@@ -21,14 +24,24 @@ from pet_adoption.features.columns import (
 
 _logger = structlog.get_logger(__name__)
 
+# o estimador de cada modelo do experimento, pelo nome
+_ESTIMATORS = {
+    "dummy": DummyClassifier,
+    "logistic_regression": LogisticRegression,
+    "random_forest": RandomForestClassifier,
+}
 
-def build_model() -> Pipeline:
+
+def build_model(experiment: ExperimentSettings) -> Pipeline:
     """Monta o pipeline do modelo, ainda sem treino.
 
     O pré-processamento imputa os numéricos pela mediana, com um indicador de
     ausência, trata a ausência nos campos de saúde como uma categoria própria e
-    codifica os categóricos; o estimador é a regressão logística, o modelo
-    escolhido no notebook.
+    codifica os categóricos; o estimador é o do experimento, com os
+    hiperparâmetros dele e a semente.
+
+    Args:
+        experiment: o modelo, com os hiperparâmetros, e a semente.
 
     Returns:
         O pipeline de pré-processamento e modelo.
@@ -74,24 +87,29 @@ def build_model() -> Pipeline:
             ),
         ]
     )
-    return Pipeline(
-        [
-            ("preprocessing", preprocessor),
-            ("model", LogisticRegression(max_iter=2000)),
-        ]
+    hyperparameters = experiment.model.model_dump(exclude={"name"})
+    estimator = _ESTIMATORS[experiment.model.name](
+        **hyperparameters, random_state=experiment.seed
     )
+    return Pipeline([("preprocessing", preprocessor), ("model", estimator)])
 
 
-def train(train_data: pd.DataFrame) -> Pipeline:
-    """Treina o modelo com os dados de treino.
+def train(train_data: pd.DataFrame, experiment: ExperimentSettings) -> Pipeline:
+    """Treina o modelo do experimento com os dados de treino.
 
     Args:
         train_data: dados de treino, tratados, com os atributos e o alvo.
+        experiment: o modelo, com os hiperparâmetros, e a semente.
 
     Returns:
         O pipeline treinado.
     """
-    model = build_model()
+    model = build_model(experiment)
     model.fit(train_data[FEATURES], train_data[TARGET])
-    _logger.info("model_trained", rows=len(train_data))
+    _logger.info(
+        "model_trained",
+        rows=len(train_data),
+        model=experiment.model.name,
+        seed=experiment.seed,
+    )
     return model

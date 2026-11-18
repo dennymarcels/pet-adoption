@@ -1,0 +1,6 @@
+# Experimento: a regressão logística, o modelo escolhido no notebook.
+seed: 42  # semente do modelo; a separação em treino e teste tem a sua, fixa
+model:
+  name: logistic_regression
+  C: 1.0  # inverso da força da regularização: quanto menor, mais regularizado
+  max_iter: 2000  # limite de iterações do otimizador

@@ -2,13 +2,18 @@
 
 import os
 from collections.abc import Callable, Iterator
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
 import pytest
 from hypothesis import settings
 
-from pet_adoption.config import get_settings
+from pet_adoption.config import (
+    ExperimentSettings,
+    LogisticRegressionSettings,
+    get_settings,
+)
 from pet_adoption.data.clean import add_target, clean
 from pet_adoption.features.derive import add_derived_features
 
@@ -37,6 +42,9 @@ VALID_LISTING: dict[str, Any] = {
 }
 
 ListingFactory = Callable[..., pd.DataFrame]
+
+# os arquivos de experimento versionados no repositório
+EXPERIMENTS = Path(__file__).parents[1] / "configs" / "experiments"
 
 
 @pytest.fixture
@@ -68,6 +76,17 @@ def make_prepared_data(make_listings: ListingFactory) -> ListingFactory:
         return add_derived_features(clean(add_target(make_listings(*changes))))
 
     return factory
+
+
+@pytest.fixture
+def experiment() -> ExperimentSettings:
+    """Um experimento de exemplo: a regressão logística do notebook."""
+    return ExperimentSettings(
+        seed=42,
+        model=LogisticRegressionSettings(
+            name="logistic_regression", C=1.0, max_iter=2000
+        ),
+    )
 
 
 @pytest.fixture(autouse=True)

@@ -20,7 +20,7 @@ import structlog
 import typer
 
 from pet_adoption import __version__
-from pet_adoption.config import Settings, get_settings
+from pet_adoption.config import Settings, get_settings, load_experiment
 from pet_adoption.data.clean import add_target, clean
 from pet_adoption.data.extract import load_listings
 from pet_adoption.data.split import split
@@ -88,14 +88,19 @@ def prepare_data(data_path: Path, quarantine_path: Path) -> pd.DataFrame:
 
 
 @app.command()
-def train(data_path: Path | None = None, model_path: Path | None = None) -> None:
-    """Treina o modelo e o salva.
+def train(
+    data_path: Path | None = None,
+    model_path: Path | None = None,
+    experiment_path: Path | None = None,
+) -> None:
+    """Treina o modelo do experimento e o salva.
 
     Sem as opções, os caminhos vêm da configuração.
     """
     paths = start("train").paths
+    experiment = load_experiment(experiment_path or paths.experiment)
     train_data, _ = split(prepare_data(data_path or paths.data, paths.quarantine))
-    save_model(train_model(train_data), model_path or paths.model)
+    save_model(train_model(train_data, experiment), model_path or paths.model)
 
 
 @app.command()

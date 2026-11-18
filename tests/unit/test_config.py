@@ -4,8 +4,24 @@ import os
 from pathlib import Path
 
 import pytest
+from conftest import EXPERIMENTS
+from pydantic import ValidationError
 
-from pet_adoption.config import Settings, get_settings
+from pet_adoption.config import (
+    ExperimentSettings,
+    Settings,
+    get_settings,
+    load_experiment,
+)
+
+RANDOM_FOREST = """
+seed: 42
+model:
+  name: random_forest
+  n_estimators: 300
+  min_samples_leaf: 5
+  max_depth: null
+"""
 
 
 @pytest.fixture(autouse=True)
@@ -42,3 +58,55 @@ def test_invalid_value_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PET_ADOPTION_LOGGING__FORMAT", "xml")
     with pytest.raises(ValueError, match="logging.format"):
         get_settings()
+
+
+@pytest.mark.parametrize(
+    "path", sorted(EXPERIMENTS.glob("*.yaml")), ids=lambda path: path.name
+)
+def test_versioned_experiments_are_valid(path: Path) -> None:
+    assert isinstance(load_experiment(path), ExperimentSettings)
+
+
+def test_experiment_file_is_read(tmp_path: Path) -> None:
+    path = tmp_path / "experiment.yaml"
+    path.write_text(RANDOM_FOREST)
+
+    experiment = load_experiment(path)
+
+    assert experiment.seed == 42
+    assert experiment.model.name == "random_forest"
+    assert experiment.model.n_estimators == 300
+
+
+@pytest.mark.parametrize(
+    ("line", "wrong_line", "error"),
+    [
+        ("name: random_forest", "name: gradient_boosting", "union_tag_invalid"),
+        ("n_estimators: 300", "n_estimatorz: 300", "extra_forbidden"),
+        ("min_samples_leaf: 5", "min_samples_leaf: 0", "greater_than_equal"),
+    ],
+)
+def test_invalid_experiment_is_rejected(
+    tmp_path: Path, line: str, wrong_line: str, error: str
+) -> None:
+    path = tmp_path / "experiment.yaml"
+    path.write_text(RANDOM_FOREST.replace(line, wrong_line))
+
+    with pytest.raises(ValidationError, match=error):
+        load_experiment(path)
+
+
+def test_experiment_ignores_the_environment(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("SEED", "7")
+    monkeypatch.setenv("PET_ADOPTION_SEED", "7")
+    path = tmp_path / "experiment.yaml"
+    path.write_text(RANDOM_FOREST)
+
+    assert load_experiment(path).seed == 42
+
+
+def test_missing_experiment_file_is_rejected(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError, match="experimento"):
+        load_experiment(tmp_path / "missing.yaml")

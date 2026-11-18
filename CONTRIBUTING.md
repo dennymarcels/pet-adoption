@@ -11,6 +11,7 @@ uv run pre-commit install
 ## Organização do repositório
 
 - `src/pet_adoption/`: o pacote, onde ficam as regras e os cálculos.
+- `configs/`: a configuração versionada: `base.yaml`, com os caminhos e os registros, e os experimentos de treino, em `experiments/`.
 - `notebooks/`: o notebook de prova de conceito, que deu origem ao projeto.
 - `data/raw/`: a base original, que nunca é alterada.
 - `tests/`: os testes automatizados.

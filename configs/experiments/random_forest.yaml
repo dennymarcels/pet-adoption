@@ -1,0 +1,7 @@
+# Experimento: a floresta aleatória, um dos candidatos do notebook.
+seed: 42  # semente do modelo; a separação em treino e teste tem a sua, fixa
+model:
+  name: random_forest
+  n_estimators: 300  # número de árvores
+  min_samples_leaf: 5  # mínimo de anúncios em cada folha
+  max_depth: null  # profundidade máxima de cada árvore; null: sem limite

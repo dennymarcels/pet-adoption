@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from pet_adoption.config import get_settings
+from pet_adoption.config import get_settings, load_experiment
 from pet_adoption.data.clean import add_target, clean
 from pet_adoption.data.extract import load_listings
 from pet_adoption.data.split import split
@@ -57,7 +57,7 @@ def test_clean_data_matches_notebook() -> None:
 
 def test_model_matches_notebook() -> None:
     train_data, test_data = split(prepare_data())
-    model = train(train_data)
+    model = train(train_data, load_experiment(get_settings().paths.experiment))
 
     expected_predictions = pd.read_csv(FIXTURES / "test_predictions.csv")
     assert list(test_data["id_pet"]) == list(expected_predictions["id_pet"])

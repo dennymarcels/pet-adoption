@@ -1,0 +1,5 @@
+# Experimento: a referência mínima, que não olha os atributos do anúncio.
+seed: 42  # semente do modelo; a separação em treino e teste tem a sua, fixa
+model:
+  name: dummy
+  strategy: prior  # responde sempre com a proporção de cada classe no treino

@@ -5,8 +5,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
-from conftest import ListingFactory
+from conftest import EXPERIMENTS, ListingFactory
 from pytest_mock import MockerFixture
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.pipeline import Pipeline
 from typer.testing import CliRunner
 
@@ -17,17 +18,25 @@ from pet_adoption.models.persist import load_model
 pytestmark = pytest.mark.integration
 
 
-def test_train_saves_a_model_that_evaluate_uses(
+@pytest.fixture
+def data_path(
     make_listings: ListingFactory, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+) -> Path:
+    """Um CSV com 50 anúncios, 40 adotados rápido: o bastante para treinar e avaliar."""
     monkeypatch.setenv(
         "PET_ADOPTION_PATHS__QUARANTINE", str(tmp_path / "quarantine.csv")
     )
-    data_path, model_path = tmp_path / "listings.csv", tmp_path / "model.joblib"
-    # 50 anúncios, 40 adotados rápido: o bastante para separar, treinar e avaliar
+    path = tmp_path / "listings.csv"
     make_listings(
         *[{"adotado_rapido": "Sim"}] * 40, *[{"adotado_rapido": "Nao"}] * 10
-    ).to_csv(data_path, index=False)
+    ).to_csv(path, index=False)
+    return path
+
+
+def test_train_saves_a_model_that_evaluate_uses(
+    data_path: Path, tmp_path: Path
+) -> None:
+    model_path = tmp_path / "model.joblib"
     options = ["--data-path", str(data_path), "--model-path", str(model_path)]
 
     train = CliRunner().invoke(app, ["train", *options])
@@ -38,6 +47,27 @@ def test_train_saves_a_model_that_evaluate_uses(
     assert evaluate.exit_code == 0
     for metric in ("roc_auc", "average_precision", "brier"):
         assert f"{metric}:" in evaluate.stdout
+
+
+def test_train_uses_the_chosen_experiment(data_path: Path, tmp_path: Path) -> None:
+    model_path = tmp_path / "model.joblib"
+
+    result = CliRunner().invoke(
+        app,
+        [
+            "train",
+            "--data-path",
+            str(data_path),
+            "--model-path",
+            str(model_path),
+            "--experiment-path",
+            str(EXPERIMENTS / "random_forest.yaml"),
+        ],
+    )
+
+    assert result.exit_code == 0
+    estimator = load_model(model_path).named_steps["model"]
+    assert isinstance(estimator, RandomForestClassifier)
 
 
 def test_predict_writes_the_model_probabilities(

@@ -5,6 +5,7 @@ paths:
   data: data/raw/pets_adoption_br.csv
   model: artifacts/model.joblib
   quarantine: data/quarantine/listings.csv  # linhas recusadas pela validação
+  experiment: configs/experiments/logistic_regression.yaml  # o experimento do treino
 logging:
   level: INFO
   format: console  # legível no terminal; em produção, json
