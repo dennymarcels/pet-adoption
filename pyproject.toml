@@ -13,6 +13,7 @@ dependencies = [
     "pandas>=3.0.6",
     "pandera>=0.34.1",
     "pydantic-settings[yaml]>=2.16.0",
+    "pyyaml>=6.0.3",
     "scikit-learn>=1.9.1",
     "structlog>=26.1.0",
     "typer>=0.27.3",
@@ -36,6 +37,7 @@ dev = [
     "ruff>=0.17.0",
     "rust-just>=1.58.0",
     "seaborn>=0.13.2",
+    "types-pyyaml>=6.0.12.20260906",
 ]
 
 [build-system]

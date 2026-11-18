@@ -12,7 +12,9 @@ from sklearn.pipeline import Pipeline
 from typer.testing import CliRunner
 
 from pet_adoption import __version__
-from pet_adoption.cli import app
+from pet_adoption.cli import app, prepare_data
+from pet_adoption.config import load_experiment
+from pet_adoption.features.columns import FEATURES
 from pet_adoption.models.persist import load_model
 
 pytestmark = pytest.mark.integration
@@ -68,6 +70,33 @@ def test_train_uses_the_chosen_experiment(data_path: Path, tmp_path: Path) -> No
     assert result.exit_code == 0
     estimator = load_model(model_path).named_steps["model"]
     assert isinstance(estimator, RandomForestClassifier)
+
+
+def test_train_saves_the_experiment_and_repeats_from_it(
+    data_path: Path, tmp_path: Path
+) -> None:
+    first_path, second_path = tmp_path / "first.joblib", tmp_path / "second.joblib"
+    options = ["--data-path", str(data_path)]
+    experiment_path = str(EXPERIMENTS / "random_forest.yaml")
+
+    first = CliRunner().invoke(
+        app,
+        ["train", *options, "--model-path", str(first_path)]
+        + ["--experiment-path", experiment_path, "--set", "model.n_estimators=50"],
+    )
+    second = CliRunner().invoke(
+        app,
+        ["train", *options, "--model-path", str(second_path)]
+        + ["--experiment-path", str(first_path.with_suffix(".yaml"))],
+    )
+
+    assert first.exit_code == 0
+    assert second.exit_code == 0
+    record = load_experiment(first_path.with_suffix(".yaml"))
+    assert record.model.model_dump()["n_estimators"] == 50
+    data = prepare_data(data_path, tmp_path / "quarantine.csv")[FEATURES]
+    first_model, second_model = load_model(first_path), load_model(second_path)
+    assert (first_model.predict_proba(data) == second_model.predict_proba(data)).all()
 
 
 def test_predict_writes_the_model_probabilities(

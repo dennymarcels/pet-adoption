@@ -42,7 +42,13 @@ O modelo, os hiperparâmetros e a semente do treino ficam num arquivo de experim
 uv run pet-adoption train --experiment-path configs/experiments/random_forest.yaml
 ```
 
-Os valores do experimento só vêm do arquivo: o `.env` e as variáveis de ambiente podem trocar o caminho do arquivo, como os outros caminhos, mas não um valor dele.
+A opção `--set` sobrescreve um valor do experimento só naquela execução, e pode se repetir:
+
+```bash
+uv run pet-adoption train --set model.C=0.5 --set seed=7
+```
+
+Os valores do experimento só vêm do arquivo e da linha de comando: o `.env` e as variáveis de ambiente podem trocar o caminho do arquivo, como os outros caminhos, mas não um valor dele. O experimento usado, já com as sobrescritas, é gravado ao lado do modelo, em `artifacts/model.yaml`; com `--experiment-path artifacts/model.yaml`, ele repete o treino.
 
 ## Validação dos dados
 

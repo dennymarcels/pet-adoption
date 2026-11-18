@@ -15,7 +15,7 @@ __all__ = [
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, FilePath, SecretStr, field_validator
 from pydantic_settings import (
@@ -159,11 +159,15 @@ class ExperimentSettings(BaseSettings):
         return (init_settings, YamlConfigSettingsSource(settings_cls))
 
 
-def load_experiment(path: Path) -> ExperimentSettings:
-    """Lê e valida o experimento de um arquivo YAML.
+def load_experiment(
+    path: Path, overrides: dict[str, Any] | None = None
+) -> ExperimentSettings:
+    """Lê o experimento de um arquivo YAML, aplica as sobrescritas e o valida.
 
     Args:
         path: caminho do arquivo do experimento.
+        overrides: valores que vencem os do arquivo, aninhados como nele; os
+            que não aparecem continuam os do arquivo.
 
     Returns:
         A configuração do experimento.
@@ -181,4 +185,4 @@ def load_experiment(path: Path) -> ExperimentSettings:
     class ExperimentFromFile(ExperimentSettings):
         model_config = SettingsConfigDict(yaml_file=path, title="ExperimentSettings")
 
-    return ExperimentFromFile()
+    return ExperimentFromFile(**(overrides or {}))

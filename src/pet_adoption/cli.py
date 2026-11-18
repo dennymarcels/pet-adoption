@@ -5,6 +5,7 @@ __all__ = [
     "options",
     "start",
     "prepare_data",
+    "parse_overrides",
     "train",
     "evaluate",
     "predict",
@@ -12,12 +13,13 @@ __all__ = [
 ]
 
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import uuid4
 
 import pandas as pd
 import structlog
 import typer
+import yaml
 
 from pet_adoption import __version__
 from pet_adoption.config import Settings, get_settings, load_experiment
@@ -28,7 +30,7 @@ from pet_adoption.data.validate import validate_clean, validate_raw
 from pet_adoption.features.derive import add_derived_features
 from pet_adoption.logs import configure_logging
 from pet_adoption.models.evaluate import evaluate as evaluate_model
-from pet_adoption.models.persist import load_model, save_model
+from pet_adoption.models.persist import load_model, save_experiment, save_model
 from pet_adoption.models.predict import predict_proba
 from pet_adoption.models.train import train as train_model
 
@@ -87,20 +89,69 @@ def prepare_data(data_path: Path, quarantine_path: Path) -> pd.DataFrame:
     return add_derived_features(validate_clean(clean(add_target(listings))))
 
 
+def parse_overrides(overrides: list[str]) -> dict[str, Any]:
+    """Monta o dicionário aninhado das sobrescritas da opção `--set`.
+
+    Cada sobrescrita tem a forma `campo.subcampo=valor`, e o valor é lido como
+    YAML, como no arquivo do experimento.
+
+    Args:
+        overrides: as sobrescritas, na ordem da linha de comando.
+
+    Returns:
+        Os valores, aninhados como no arquivo do experimento.
+
+    Raises:
+        typer.BadParameter: se uma sobrescrita não tiver o sinal de igual.
+
+    Examples:
+        >>> parse_overrides(["model.n_estimators=50", "seed=7"])
+        {'model': {'n_estimators': 50}, 'seed': 7}
+    """
+    values: dict[str, Any] = {}
+    for override in overrides:
+        key, equals, value = override.partition("=")
+        if not equals:
+            raise typer.BadParameter(
+                f"use campo=valor, e não {override!r}", param_hint="'--set'"
+            )
+        *parents, field = key.split(".")
+        target = values
+        for parent in parents:
+            target = target.setdefault(parent, {})
+        target[field] = yaml.safe_load(value)
+    return values
+
+
 @app.command()
 def train(
     data_path: Path | None = None,
     model_path: Path | None = None,
     experiment_path: Path | None = None,
+    overrides: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--set",
+            help=(
+                "Sobrescreve um valor do experimento só nesta execução, como "
+                "model.C=0.5; pode se repetir."
+            ),
+        ),
+    ] = None,
 ) -> None:
-    """Treina o modelo do experimento e o salva.
+    """Treina o modelo do experimento e o salva, com o experimento usado ao lado.
 
-    Sem as opções, os caminhos vêm da configuração.
+    Sem as opções, os caminhos vêm da configuração. O experimento usado, já com
+    as sobrescritas, é gravado com o nome do modelo e a extensão `.yaml`.
     """
     paths = start("train").paths
-    experiment = load_experiment(experiment_path or paths.experiment)
+    experiment = load_experiment(
+        experiment_path or paths.experiment, parse_overrides(overrides or [])
+    )
     train_data, _ = split(prepare_data(data_path or paths.data, paths.quarantine))
-    save_model(train_model(train_data, experiment), model_path or paths.model)
+    model_path = model_path or paths.model
+    save_model(train_model(train_data, experiment), model_path)
+    save_experiment(experiment, model_path.with_suffix(".yaml"))
 
 
 @app.command()

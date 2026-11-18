@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+from typing import Any
 
 import pytest
 from conftest import EXPERIMENTS
@@ -94,6 +95,35 @@ def test_invalid_experiment_is_rejected(
 
     with pytest.raises(ValidationError, match=error):
         load_experiment(path)
+
+
+def test_overrides_win_over_the_file_and_keep_the_rest(tmp_path: Path) -> None:
+    path = tmp_path / "experiment.yaml"
+    path.write_text(RANDOM_FOREST)
+
+    experiment = load_experiment(path, {"model": {"n_estimators": 50}})
+
+    assert experiment.model.name == "random_forest"
+    assert experiment.model.n_estimators == 50
+    assert experiment.model.min_samples_leaf == 5
+
+
+@pytest.mark.parametrize(
+    ("overrides", "error"),
+    [
+        ({"model": {"n_estimatorz": 50}}, "extra_forbidden"),
+        ({"model": {"n_estimators": "muitas"}}, "int_parsing"),
+        ({"model": {"name": "dummy"}}, "extra_forbidden"),
+    ],
+)
+def test_invalid_overrides_are_rejected(
+    tmp_path: Path, overrides: dict[str, Any], error: str
+) -> None:
+    path = tmp_path / "experiment.yaml"
+    path.write_text(RANDOM_FOREST)
+
+    with pytest.raises(ValidationError, match=error):
+        load_experiment(path, overrides)
 
 
 def test_experiment_ignores_the_environment(
