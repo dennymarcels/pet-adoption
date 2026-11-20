@@ -55,6 +55,13 @@ def test_dotenv_ignores_variables_without_the_prefix(env_file: Path) -> None:
     assert get_settings().logging.level == "DEBUG"
 
 
+def test_settings_are_read_without_the_data_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("PET_ADOPTION_PATHS__DATA", str(tmp_path / "missing.csv"))
+    assert get_settings().paths.data == tmp_path / "missing.csv"
+
+
 def test_invalid_value_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PET_ADOPTION_LOGGING__FORMAT", "xml")
     with pytest.raises(ValueError, match="logging.format"):

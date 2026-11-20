@@ -24,6 +24,7 @@ pet-adoption = "pet_adoption.cli:app"
 
 [dependency-groups]
 dev = [
+    "dvc>=3.67.1",
     "hypothesis>=6.169.2",
     "jupyter>=1.1.1",
     "matplotlib>=3.11.2",

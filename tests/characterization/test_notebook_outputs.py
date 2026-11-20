@@ -16,6 +16,9 @@ from pet_adoption.models.predict import predict_proba
 from pet_adoption.models.train import train
 
 FIXTURES = Path(__file__).parent / "fixtures"
+# a entrada que gerou as saídas do notebook: uma cópia fixa, porque os dados
+# versionados no DVC mudam a cada extração
+LISTINGS = FIXTURES / "listings.csv"
 
 # compara o pipeline com as saídas do notebook: um teste de regressão, mais lento
 pytestmark = [pytest.mark.integration, pytest.mark.slow]
@@ -45,9 +48,7 @@ NEW_LISTING = pd.DataFrame(
 
 
 def prepare_data() -> pd.DataFrame:
-    return add_derived_features(
-        clean(add_target(load_listings(get_settings().paths.data)))
-    )
+    return add_derived_features(clean(add_target(load_listings(LISTINGS))))
 
 
 def test_clean_data_matches_notebook() -> None:

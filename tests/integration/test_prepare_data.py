@@ -24,3 +24,8 @@ def test_prepare_data_reads_validates_and_treats(
     assert data["idade_meses"].isna().sum() == 1
     assert set(data["porte"]) == {"Medio", "Grande"}
     assert {"alvo", "tem_nome", "tamanho_descricao"} <= set(data.columns)
+
+
+def test_prepare_data_rejects_a_missing_file(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError, match="missing.csv"):
+        prepare_data(tmp_path / "missing.csv", tmp_path / "quarantine.csv")

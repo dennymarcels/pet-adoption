@@ -32,7 +32,9 @@ _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 class PathsSettings(BaseModel):
     """Caminhos usados pelo pipeline, obrigatórios: vêm de `configs/base.yaml`."""
 
-    data: FilePath
+    # os dados vêm do DVC, e não do Git: o arquivo é conferido na leitura, e
+    # os comandos que não leem os dados funcionam sem ele
+    data: Path
     model: Path
     quarantine: Path
     experiment: FilePath

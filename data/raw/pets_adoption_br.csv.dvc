@@ -1,0 +1,5 @@
+outs:
+- md5: cf1a4da7554902c7cd03bd8e9b665eae
+  size: 358680
+  hash: md5
+  path: pets_adoption_br.csv

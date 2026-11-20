@@ -14,6 +14,12 @@ uv sync
 
 O uv instala a versão do Python indicada em `.python-version`, cria o ambiente virtual na pasta `.venv` e instala o projeto e as dependências, nas versões travadas no `uv.lock`.
 
+Em seguida, baixe os dados, que ficam fora do Git (seção "Dados"):
+
+```bash
+uv run dvc pull
+```
+
 ## Execução
 
 Treine o modelo, avalie-o no conjunto de teste e calcule as probabilidades de adoção rápida dos anúncios de um CSV:
@@ -49,6 +55,10 @@ uv run pet-adoption train --set model.C=0.5 --set seed=7
 ```
 
 Os valores do experimento só vêm do arquivo e da linha de comando: o `.env` e as variáveis de ambiente podem trocar o caminho do arquivo, como os outros caminhos, mas não um valor dele. O experimento usado, já com as sobrescritas, é gravado ao lado do modelo, em `artifacts/model.yaml`; com `--experiment-path artifacts/model.yaml`, ele repete o treino.
+
+## Dados
+
+Os dados ficam fora do Git, versionados pelo [DVC](https://dvc.org/): o Git guarda só um arquivo pequeno para cada um, como `data/raw/pets_adoption_br.csv.dvc`, com o hash do conteúdo, e o conteúdo fica no remoto do DVC, configurado no `.dvc/config`, a pasta `dvc-storage` ao lado do repositório. O `uv run dvc pull` traz os dados da versão do commit atual; depois de mudar os dados, o `uv run dvc push` os envia ao remoto.
 
 ## Validação dos dados
 
