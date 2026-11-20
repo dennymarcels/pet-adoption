@@ -6,6 +6,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 <!-- versões -->
 
+## [0.10.0](../../compare/v0.9.0...v0.10.0) - 2026-11-20
+
+### Adicionado
+
+- Prepara os dados num comando próprio e monta o pipeline do DVC.
+
 ## [0.9.0](../../compare/v0.8.0...v0.9.0) - 2026-11-18
 
 ### Adicionado
