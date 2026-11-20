@@ -1,5 +1,6 @@
 """Fixtures compartilhadas pelos testes."""
 
+import logging
 import os
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -7,6 +8,7 @@ from typing import Any
 
 import pandas as pd
 import pytest
+import structlog
 from hypothesis import settings
 
 from pet_adoption.config import (
@@ -95,3 +97,16 @@ def fresh_settings() -> Iterator[None]:
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def fresh_logging() -> Iterator[None]:
+    """Desfaz, depois de cada teste, a configuração dos registros.
+
+    Um comando chamado pelo `CliRunner` liga os registros à saída de erro da
+    chamada, que se fecha no fim dela: sem isto, os testes seguintes escrevem
+    num arquivo fechado.
+    """
+    yield
+    logging.getLogger().handlers.clear()
+    structlog.reset_defaults()

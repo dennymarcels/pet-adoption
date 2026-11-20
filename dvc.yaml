@@ -1,0 +1,38 @@
+# O pipeline do projeto: cada etapa executa um comando do pacote, e o
+# `dvc repro` só roda de novo a etapa cujas dependências ou parâmetros mudaram.
+
+# os caminhos de entrada, repetidos no comando e nas dependências de cada etapa
+vars:
+  - raw_path: data/raw/pets_adoption_br.csv
+    prepared_path: data/prepared/listings.csv
+    experiment_path: configs/experiments/logistic_regression.yaml
+
+stages:
+  # os anúncios brutos → os dados tratados e a quarentena
+  prepare:
+    cmd: pet-adoption prepare --data-path ${raw_path}
+    deps:
+      - ${raw_path}
+      - src/pet_adoption/data
+      - src/pet_adoption/features
+      - src/pet_adoption/cli.py
+    outs:
+      - ${prepared_path}
+      - data/quarantine/listings.csv
+
+  # os dados tratados e o experimento → o modelo e o registro do experimento
+  train:
+    cmd: pet-adoption train --data-path ${prepared_path} --experiment-path ${experiment_path}
+    deps:
+      - ${prepared_path}
+      - src/pet_adoption/data/split.py
+      - src/pet_adoption/features
+      - src/pet_adoption/models
+      - src/pet_adoption/config.py
+      - src/pet_adoption/cli.py
+    # o arquivo do experimento inteiro, sem um arquivo de parâmetros próprio
+    params:
+      - ${experiment_path}:
+    outs:
+      - artifacts/model.joblib
+      - artifacts/model.yaml

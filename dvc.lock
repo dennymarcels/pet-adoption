@@ -1,0 +1,78 @@
+schema: '2.0'
+stages:
+  prepare:
+    cmd: pet-adoption prepare --data-path data/raw/pets_adoption_br.csv
+    deps:
+    - path: data/raw/pets_adoption_br.csv
+      hash: md5
+      md5: cf1a4da7554902c7cd03bd8e9b665eae
+      size: 358680
+    - path: src/pet_adoption/cli.py
+      hash: md5
+      md5: 7094fde49b8521c40f8c1e2593664510
+      size: 7039
+    - path: src/pet_adoption/data
+      hash: md5
+      md5: 8bf575a84763325783bb8f499d5ccb66.dir
+      size: 9938
+      nfiles: 7
+    - path: src/pet_adoption/features
+      hash: md5
+      md5: 03c15d40ab432e56d0eb0e191f83c4e0.dir
+      size: 1334
+      nfiles: 3
+    outs:
+    - path: data/prepared/listings.csv
+      hash: md5
+      md5: 076982fd6142673277404bfb0215354d
+      size: 384476
+    - path: data/quarantine/listings.csv
+      hash: md5
+      md5: 47d5a65b53797eed05c1a8c561f28849
+      size: 154
+  train:
+    cmd: pet-adoption train --data-path data/prepared/listings.csv 
+      --experiment-path configs/experiments/logistic_regression.yaml
+    deps:
+    - path: data/prepared/listings.csv
+      hash: md5
+      md5: 076982fd6142673277404bfb0215354d
+      size: 384476
+    - path: src/pet_adoption/cli.py
+      hash: md5
+      md5: 7094fde49b8521c40f8c1e2593664510
+      size: 7039
+    - path: src/pet_adoption/config.py
+      hash: md5
+      md5: ce3999c08fa953d98594686ee457c563
+      size: 6268
+    - path: src/pet_adoption/data/split.py
+      hash: md5
+      md5: 7a78b133e8dca8696db2fbf520275e97
+      size: 901
+    - path: src/pet_adoption/features
+      hash: md5
+      md5: 03c15d40ab432e56d0eb0e191f83c4e0.dir
+      size: 1334
+      nfiles: 3
+    - path: src/pet_adoption/models
+      hash: md5
+      md5: f4fdbc13161cbe5009eaba2d6e1978c3.dir
+      size: 7716
+      nfiles: 6
+    params:
+      configs/experiments/logistic_regression.yaml:
+        model:
+          name: logistic_regression
+          C: 1.0
+          max_iter: 2000
+        seed: 42
+    outs:
+    - path: artifacts/model.joblib
+      hash: md5
+      md5: 1b5962e5b7fb52b6eb7a35d4eb3fdd87
+      size: 7578
+    - path: artifacts/model.yaml
+      hash: md5
+      md5: 26c84fd66d951fcba4ec11ccd7a9fb9e
+      size: 70

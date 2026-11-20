@@ -6,9 +6,9 @@ from conftest import ListingFactory
 from sklearn.dummy import DummyClassifier
 from sklearn.pipeline import Pipeline
 
-from pet_adoption.cli import prepare_data
 from pet_adoption.config import get_settings
 from pet_adoption.data.domain import SIZES, SPECIES
+from pet_adoption.data.extract import load_listings
 from pet_adoption.data.split import split
 from pet_adoption.features.columns import FEATURES, TARGET
 from pet_adoption.models.evaluate import evaluate
@@ -34,10 +34,9 @@ def model() -> Pipeline:
 
 
 @pytest.fixture(scope="module")
-def datasets(tmp_path_factory: pytest.TempPathFactory) -> Datasets:
-    """O treino e o teste da base real, com a mesma separação do treino."""
-    quarantine_path = tmp_path_factory.mktemp("quarantine") / "quarantine.csv"
-    return split(prepare_data(get_settings().paths.data, quarantine_path))
+def datasets() -> Datasets:
+    """O treino e o teste dos dados tratados pelo pipeline, com a mesma separação."""
+    return split(load_listings(get_settings().paths.prepared))
 
 
 @pytest.fixture(scope="module")

@@ -1,4 +1,4 @@
-"""Testes de ponta a ponta dos comandos de treino, de avaliação e de predição."""
+"""Testes de ponta a ponta dos comandos de preparação, treino, avaliação e predição."""
 
 from pathlib import Path
 
@@ -12,27 +12,67 @@ from sklearn.pipeline import Pipeline
 from typer.testing import CliRunner
 
 from pet_adoption import __version__
-from pet_adoption.cli import app, prepare_data
+from pet_adoption.cli import app
 from pet_adoption.config import load_experiment
+from pet_adoption.data.extract import load_listings
 from pet_adoption.features.columns import FEATURES
 from pet_adoption.models.persist import load_model
 
 pytestmark = pytest.mark.integration
 
 
-@pytest.fixture
-def data_path(
-    make_listings: ListingFactory, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> Path:
-    """Um CSV com 50 anúncios, 40 adotados rápido: o bastante para treinar e avaliar."""
+@pytest.fixture(autouse=True)
+def output_paths(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Grava os dados tratados e a quarentena numa pasta temporária."""
+    monkeypatch.setenv("PET_ADOPTION_PATHS__PREPARED", str(tmp_path / "prepared.csv"))
     monkeypatch.setenv(
         "PET_ADOPTION_PATHS__QUARANTINE", str(tmp_path / "quarantine.csv")
     )
-    path = tmp_path / "listings.csv"
+
+
+@pytest.fixture
+def data_path(make_listings: ListingFactory, tmp_path: Path) -> Path:
+    """Os dados tratados de 50 anúncios, 40 adotados rápido: o bastante para treinar.
+
+    Os anúncios passam pelo comando `prepare`, como no pipeline.
+    """
+    raw_path = tmp_path / "raw.csv"
     make_listings(
         *[{"adotado_rapido": "Sim"}] * 40, *[{"adotado_rapido": "Nao"}] * 10
-    ).to_csv(path, index=False)
-    return path
+    ).to_csv(raw_path, index=False)
+    CliRunner().invoke(app, ["prepare", "--data-path", str(raw_path)])
+    return tmp_path / "prepared.csv"
+
+
+def test_prepare_saves_the_prepared_data_and_the_quarantine(
+    make_listings: ListingFactory, tmp_path: Path
+) -> None:
+    raw_path = tmp_path / "raw.csv"
+    make_listings(*[{}] * 29, {"tipo": "Papagaio"}).to_csv(raw_path, index=False)
+
+    result = CliRunner().invoke(app, ["prepare", "--data-path", str(raw_path)])
+
+    assert result.exit_code == 0
+    prepared = pd.read_csv(tmp_path / "prepared.csv")
+    assert len(prepared) == 29
+    assert {"alvo", "tem_nome", "tamanho_descricao"} <= set(prepared.columns)
+    quarantine = pd.read_csv(tmp_path / "quarantine.csv")
+    assert quarantine["tipo"].tolist() == ["Papagaio"]
+
+
+def test_train_and_evaluate_do_not_write_the_quarantine(
+    data_path: Path, tmp_path: Path
+) -> None:
+    (tmp_path / "quarantine.csv").unlink()
+    options = ["--data-path", str(data_path)]
+    model_options = ["--model-path", str(tmp_path / "model.joblib")]
+
+    train = CliRunner().invoke(app, ["train", *options, *model_options])
+    evaluate = CliRunner().invoke(app, ["evaluate", *options, *model_options])
+
+    assert train.exit_code == 0
+    assert evaluate.exit_code == 0
+    assert not (tmp_path / "quarantine.csv").exists()
 
 
 def test_train_saves_a_model_that_evaluate_uses(
@@ -94,7 +134,7 @@ def test_train_saves_the_experiment_and_repeats_from_it(
     assert second.exit_code == 0
     record = load_experiment(first_path.with_suffix(".yaml"))
     assert record.model.model_dump()["n_estimators"] == 50
-    data = prepare_data(data_path, tmp_path / "quarantine.csv")[FEATURES]
+    data = load_listings(data_path)[FEATURES]
     first_model, second_model = load_model(first_path), load_model(second_path)
     assert (first_model.predict_proba(data) == second_model.predict_proba(data)).all()
 

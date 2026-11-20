@@ -23,9 +23,9 @@ test-fast:
 test-model:
     uv run pytest -m model --no-cov
 
-# Treina o modelo e o salva em artifacts/
+# Prepara os dados e treina o modelo pelo pipeline do DVC
 train:
-    uv run pet-adoption train
+    uv run dvc repro
 
 # Avalia o modelo salvo no conjunto de teste
 evaluate:

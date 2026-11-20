@@ -1,4 +1,4 @@
-"""Linha de comando do `pet-adoption`: treino, avaliação e predição."""
+"""Linha de comando do `pet-adoption`: preparação, treino, avaliação e predição."""
 
 __all__ = [
     "app",
@@ -6,6 +6,7 @@ __all__ = [
     "start",
     "prepare_data",
     "parse_overrides",
+    "prepare",
     "train",
     "evaluate",
     "predict",
@@ -124,6 +125,21 @@ def parse_overrides(overrides: list[str]) -> dict[str, Any]:
 
 
 @app.command()
+def prepare(data_path: Path | None = None) -> None:
+    """Prepara os anúncios brutos e grava os dados tratados e a quarentena.
+
+    Sem a opção, o caminho dos anúncios brutos vem da configuração. Os dados
+    tratados vão para `paths.prepared`, e as linhas inválidas, para
+    `paths.quarantine`.
+    """
+    paths = start("prepare").paths
+    data = prepare_data(data_path or paths.data, paths.quarantine)
+    paths.prepared.parent.mkdir(parents=True, exist_ok=True)
+    data.to_csv(paths.prepared, index=False)
+    _logger.info("prepared_data_saved", path=str(paths.prepared), rows=len(data))
+
+
+@app.command()
 def train(
     data_path: Path | None = None,
     model_path: Path | None = None,
@@ -141,14 +157,15 @@ def train(
 ) -> None:
     """Treina o modelo do experimento e o salva, com o experimento usado ao lado.
 
-    Sem as opções, os caminhos vêm da configuração. O experimento usado, já com
-    as sobrescritas, é gravado com o nome do modelo e a extensão `.yaml`.
+    Lê os dados tratados pelo comando `prepare`. Sem as opções, os caminhos
+    vêm da configuração. O experimento usado, já com as sobrescritas, é
+    gravado com o nome do modelo e a extensão `.yaml`.
     """
     paths = start("train").paths
     experiment = load_experiment(
         experiment_path or paths.experiment, parse_overrides(overrides or [])
     )
-    train_data, _ = split(prepare_data(data_path or paths.data, paths.quarantine))
+    train_data, _ = split(load_listings(data_path or paths.prepared))
     model_path = model_path or paths.model
     save_model(train_model(train_data, experiment), model_path)
     save_experiment(experiment, model_path.with_suffix(".yaml"))
@@ -158,11 +175,12 @@ def train(
 def evaluate(data_path: Path | None = None, model_path: Path | None = None) -> None:
     """Avalia o modelo salvo no conjunto de teste.
 
-    Sem as opções, os caminhos vêm da configuração. As métricas são o
+    Lê os dados tratados pelo comando `prepare`. Sem as opções, os caminhos
+    vêm da configuração. As métricas são o
     resultado do comando, e por isso saem na saída padrão, e não nos registros.
     """
     paths = start("evaluate").paths
-    _, test_data = split(prepare_data(data_path or paths.data, paths.quarantine))
+    _, test_data = split(load_listings(data_path or paths.prepared))
     metrics = evaluate_model(load_model(model_path or paths.model), test_data)
     for name, value in metrics.items():
         typer.echo(f"{name}: {value:.3f}")
