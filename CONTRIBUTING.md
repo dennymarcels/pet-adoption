@@ -11,7 +11,7 @@ uv run pre-commit install
 ## Organização do repositório
 
 - `src/pet_adoption/`: o pacote, onde ficam as regras e os cálculos.
-- `configs/`: a configuração versionada: `base.yaml`, com os caminhos, os registros e o servidor do MLflow; os experimentos de treino, em `experiments/`; e a regra de seleção entre modelos, em `selection.yaml`.
+- `configs/`: a configuração versionada: `base.yaml`, com os caminhos, os registros e o servidor do MLflow; os experimentos de treino, em `experiments/`; a regra de seleção entre modelos, em `selection.yaml`; e a busca de hiperparâmetros, em `tuning.yaml`.
 - `notebooks/`: o notebook de prova de conceito, que deu origem ao projeto.
 - `data/`: os dados, versionados pelo DVC, e não pelo Git: em `raw/`, a base original, que nunca é alterada; em `prepared/` e `quarantine/`, as saídas da preparação.
 - `dvc.yaml` e `dvc.lock`: o pipeline e o registro da última execução.

@@ -150,15 +150,6 @@ def test_challenger_wins_follows_the_selection_rule(
 
 
 @pytest.fixture
-def separable_data(make_prepared_data: ListingFactory) -> pd.DataFrame:
-    """Dados que o porte separa: a regressão logística vence a referência com folga."""
-    return make_prepared_data(
-        *[{"porte": "Pequeno", "adotado_rapido": "Sim"}] * 15,
-        *[{"porte": "Grande", "adotado_rapido": "Nao"}] * 15,
-    )
-
-
-@pytest.fixture
 def register_version(
     separable_data: pd.DataFrame, mlflow_uri: str, tmp_path: Path
 ) -> Callable[[ExperimentSettings], None]:

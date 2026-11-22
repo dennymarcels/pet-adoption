@@ -10,6 +10,7 @@ __all__ = [
     "train",
     "evaluate",
     "promote",
+    "tune",
     "predict",
     "main",
 ]
@@ -27,6 +28,7 @@ from pet_adoption import __version__
 from pet_adoption.config import (
     SelectionSettings,
     Settings,
+    TuningSettings,
     get_settings,
     load_experiment,
 )
@@ -42,6 +44,7 @@ from pet_adoption.models.predict import predict_proba
 from pet_adoption.models.registry import Promotion, log_evaluation
 from pet_adoption.models.registry import promote as promote_model
 from pet_adoption.models.train import train as train_model
+from pet_adoption.models.tune import tune as tune_model
 
 app = typer.Typer(help="Previsão de adoção rápida de pets.")
 _logger = structlog.get_logger(__name__)
@@ -239,6 +242,27 @@ def _describe(result: Promotion) -> str:
         f"Versão {result.challenger} recusada: "
         f"a versão {result.champion} continua @champion."
     )
+
+
+@app.command()
+def tune(
+    data_path: Path | None = None,
+    output_path: Path | None = None,
+) -> None:
+    """Busca o algoritmo e os hiperparâmetros e grava o melhor experimento.
+
+    A busca usa só os dados de treino, pela validação cruzada da regra de
+    seleção; sem a opção, o caminho dos dados tratados vem da configuração. O
+    melhor experimento vai para o arquivo de `configs/tuning.yaml`, ou para o
+    da opção `--output-path`, e é treinável pelo pipeline.
+    """
+    settings = start("tune")
+    train_data, _ = split(load_listings(data_path or settings.paths.prepared))
+    tuning = TuningSettings()
+    if output_path:
+        tuning = tuning.model_copy(update={"output": output_path})
+    best = tune_model(settings.mlflow, tuning, SelectionSettings(), train_data)
+    typer.echo(f"Melhor experimento: {best.model.name}")
 
 
 @app.command()

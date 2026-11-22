@@ -9,8 +9,8 @@ stages:
       size: 358680
     - path: src/pet_adoption/cli.py
       hash: md5
-      md5: fd468982c125600b9844c689265abe89
-      size: 8891
+      md5: 4ffd7c63728f7d42ffcef03f048196a0
+      size: 9839
     - path: src/pet_adoption/data
       hash: md5
       md5: 8bf575a84763325783bb8f499d5ccb66.dir
@@ -40,12 +40,12 @@ stages:
       size: 384476
     - path: src/pet_adoption/cli.py
       hash: md5
-      md5: fd468982c125600b9844c689265abe89
-      size: 8891
+      md5: 4ffd7c63728f7d42ffcef03f048196a0
+      size: 9839
     - path: src/pet_adoption/config.py
       hash: md5
-      md5: f964d036f2ee1827d2d9bf3f859b88fc
-      size: 7880
+      md5: 88233c888a7ffd90f0ef8e874bf81295
+      size: 10878
     - path: src/pet_adoption/data/split.py
       hash: md5
       md5: 7a78b133e8dca8696db2fbf520275e97
@@ -61,8 +61,8 @@ stages:
       size: 1553
     - path: src/pet_adoption/models/train.py
       hash: md5
-      md5: 395be08c37a17e81b07d49a2fffab1a7
-      size: 3634
+      md5: 4e35e19ad6c713ee3b624b35a849c78d
+      size: 4638
     params:
       configs/experiments/logistic_regression.yaml:
         model:
@@ -101,12 +101,12 @@ stages:
       size: 358680
     - path: src/pet_adoption/cli.py
       hash: md5
-      md5: fd468982c125600b9844c689265abe89
-      size: 8891
+      md5: 4ffd7c63728f7d42ffcef03f048196a0
+      size: 9839
     - path: src/pet_adoption/config.py
       hash: md5
-      md5: f964d036f2ee1827d2d9bf3f859b88fc
-      size: 7880
+      md5: 88233c888a7ffd90f0ef8e874bf81295
+      size: 10878
     - path: src/pet_adoption/data/split.py
       hash: md5
       md5: 7a78b133e8dca8696db2fbf520275e97
@@ -125,5 +125,5 @@ stages:
       size: 1553
     - path: src/pet_adoption/models/registry.py
       hash: md5
-      md5: 3ec81e34b9df1ac95ed6ebe0ea3cd06a
-      size: 9421
+      md5: 16695e97965438fe8171a66eae9a380f
+      size: 10267

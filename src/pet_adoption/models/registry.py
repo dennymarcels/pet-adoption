@@ -2,6 +2,7 @@
 
 __all__ = [
     "file_md5",
+    "experiment_params",
     "log_evaluation",
     "challenger_wins",
     "Promotion",
@@ -11,7 +12,7 @@ __all__ = [
 import hashlib
 import warnings
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import mlflow
 import numpy as np
@@ -44,8 +45,19 @@ _CHAMPION = "champion"
 
 # o skops, o formato do MLflow para o scikit-learn, só lê os tipos que conhece;
 # o projeto confia nos que os seus modelos guardam, porque ele mesmo os treina:
-# os tipos de dados do NumPy e as árvores do random forest
-_TRUSTED_TYPES = ["numpy.dtype", "sklearn.tree._tree.Tree"]
+# os tipos de dados do NumPy, as árvores do random forest e do Extra Trees, as
+# do Gradient Boosting por histograma, a busca dos vizinhos do KNN, que monta
+# uma árvore com a distância euclidiana quando há poucos atributos, e a
+# calibração do SVM
+_TRUSTED_TYPES = [
+    "numpy.dtype",
+    "sklearn.tree._tree.Tree",
+    "sklearn.ensemble._hist_gradient_boosting.predictor.TreePredictor",
+    "sklearn.neighbors._kd_tree.KDTree",
+    "sklearn.metrics._dist_metrics.EuclideanDistance64",
+    "sklearn.calibration._CalibratedClassifier",
+    "sklearn.calibration._SigmoidCalibration",
+]
 
 
 def file_md5(path: Path) -> str:
@@ -59,6 +71,20 @@ def file_md5(path: Path) -> str:
     """
     with path.open("rb") as file:
         return hashlib.file_digest(file, "md5").hexdigest()
+
+
+def experiment_params(experiment: ExperimentSettings) -> dict[str, Any]:
+    """Os parâmetros de um experimento, num nível só, como o MLflow os guarda.
+
+    Args:
+        experiment: o modelo, com os hiperparâmetros, e a semente.
+
+    Returns:
+        A semente e os campos do modelo, com o prefixo `model.`.
+    """
+    return {"seed": experiment.seed} | {
+        f"model.{name}": value for name, value in experiment.model
+    }
 
 
 def log_evaluation(
@@ -105,10 +131,7 @@ def log_evaluation(
         # os eventos seguintes, inclusive os do MLflow, saem com o identificador
         # da execução, ao lado do run_id do comando
         structlog.contextvars.bind_contextvars(mlflow_run_id=run.info.run_id)
-        mlflow.log_params(
-            {"seed": experiment.seed}
-            | {f"model.{name}": value for name, value in experiment.model}
-        )
+        mlflow.log_params(experiment_params(experiment))
         mlflow.log_metrics(metrics)
         mlflow.set_tags(
             {"data_md5": file_md5(data_path), "model_md5": file_md5(model_path)}

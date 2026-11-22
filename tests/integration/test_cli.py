@@ -14,7 +14,7 @@ from typer.testing import CliRunner
 
 from pet_adoption import __version__
 from pet_adoption.cli import app
-from pet_adoption.config import load_experiment
+from pet_adoption.config import ExperimentSettings, load_experiment
 from pet_adoption.data.extract import load_listings
 from pet_adoption.features.columns import FEATURES
 from pet_adoption.models.persist import load_model
@@ -196,6 +196,26 @@ def test_promote_describes_the_decision(
 
     assert result.exit_code == 0
     assert result.stdout == f"{message}\n"
+
+
+def test_tune_saves_the_best_experiment_where_asked(
+    data_path: Path,
+    experiment: ExperimentSettings,
+    mocker: MockerFixture,
+    tmp_path: Path,
+) -> None:
+    tune_mock = mocker.patch("pet_adoption.cli.tune_model", return_value=experiment)
+    output_path = tmp_path / "best.yaml"
+
+    result = CliRunner().invoke(
+        app,
+        ["tune", "--data-path", str(data_path), "--output-path", str(output_path)],
+    )
+
+    assert result.exit_code == 0
+    assert result.stdout == "Melhor experimento: logistic_regression\n"
+    tuning = tune_mock.call_args.args[1]
+    assert tuning.output == output_path
 
 
 def test_predict_writes_the_model_probabilities(

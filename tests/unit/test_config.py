@@ -12,6 +12,7 @@ from pet_adoption.config import (
     ExperimentSettings,
     SelectionSettings,
     Settings,
+    TuningSettings,
     get_settings,
     load_experiment,
 )
@@ -168,3 +169,20 @@ def test_selection_rule_comes_only_from_its_file(
     selection = SelectionSettings()
 
     assert (selection.metric, selection.folds, selection.seed) == ("roc_auc", 5, 42)
+
+
+def test_tuning_comes_from_its_file_with_paths_from_the_root() -> None:
+    tuning = TuningSettings()
+
+    assert len(tuning.models) == 6
+    assert "dummy" not in tuning.models
+    assert tuning.storage == EXPERIMENTS.parents[1] / "optuna.db"
+    assert tuning.output == EXPERIMENTS / "tuned.yaml"
+
+
+def test_svm_rejects_a_negative_gamma(tmp_path: Path) -> None:
+    path = tmp_path / "experiment.yaml"
+    path.write_text("seed: 42\nmodel:\n  name: svm\n  C: 1.0\n  gamma: -0.1\n")
+
+    with pytest.raises(ValidationError, match="greater_than"):
+        load_experiment(path)

@@ -2,15 +2,24 @@
 
 __all__ = ["build_model", "train"]
 
+from typing import Any
+
 import pandas as pd
 import structlog
+from sklearn.calibration import CalibratedClassifierCV
 from sklearn.compose import ColumnTransformer
 from sklearn.dummy import DummyClassifier
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import (
+    ExtraTreesClassifier,
+    HistGradientBoostingClassifier,
+    RandomForestClassifier,
+)
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
+from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.svm import SVC
 
 from pet_adoption.config import ExperimentSettings
 from pet_adoption.features.columns import (
@@ -24,11 +33,13 @@ from pet_adoption.features.columns import (
 
 _logger = structlog.get_logger(__name__)
 
-# o estimador de cada modelo do experimento, pelo nome
+# o estimador de cada modelo do experimento, pelo nome, com a semente
 _ESTIMATORS = {
     "dummy": DummyClassifier,
     "logistic_regression": LogisticRegression,
     "random_forest": RandomForestClassifier,
+    "extra_trees": ExtraTreesClassifier,
+    "hist_gradient_boosting": HistGradientBoostingClassifier,
 }
 
 
@@ -87,11 +98,26 @@ def build_model(experiment: ExperimentSettings) -> Pipeline:
             ),
         ]
     )
-    hyperparameters = experiment.model.model_dump(exclude={"name"})
-    estimator = _ESTIMATORS[experiment.model.name](
-        **hyperparameters, random_state=experiment.seed
+    return Pipeline(
+        [("preprocessing", preprocessor), ("model", _estimator(experiment))]
     )
-    return Pipeline([("preprocessing", preprocessor), ("model", estimator)])
+
+
+def _estimator(experiment: ExperimentSettings) -> Any:
+    """Cria o estimador do experimento, com os hiperparâmetros e a semente."""
+    hyperparameters = experiment.model.model_dump(exclude={"name"})
+    match experiment.model.name:
+        case "knn":
+            # o KNN não tem nada aleatório: não recebe a semente
+            return KNeighborsClassifier(**hyperparameters)
+        case "svm":
+            # o SVM não dá probabilidades: a calibração as aprende dentro do
+            # treino, como no notebook (ensemble=False: um modelo só, no fim)
+            return CalibratedClassifierCV(
+                SVC(**hyperparameters, random_state=experiment.seed), ensemble=False
+            )
+        case name:
+            return _ESTIMATORS[name](**hyperparameters, random_state=experiment.seed)
 
 
 def train(train_data: pd.DataFrame, experiment: ExperimentSettings) -> Pipeline:

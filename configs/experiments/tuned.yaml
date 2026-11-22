@@ -1,0 +1,5 @@
+seed: 42
+model:
+  name: logistic_regression
+  C: 0.011652434708622025
+  max_iter: 2000

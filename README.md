@@ -81,6 +81,16 @@ A receita roda os testes do modelo sobre o candidato e, se eles passarem, o coma
 
 O MLflow se configura por variáveis de ambiente, definidas no `justfile` para todas as receitas: sem o envio de dados de uso (`MLFLOW_DISABLE_TELEMETRY`), com os registros no formato do projeto (`MLFLOW_CONFIGURE_LOGGING`) e com poucas novas tentativas de uma requisição que falha, para um servidor desligado dar erro logo (`MLFLOW_HTTP_REQUEST_MAX_RETRIES` e `MLFLOW_HTTP_REQUEST_TIMEOUT`).
 
+## Busca de hiperparâmetros
+
+O comando `tune` busca o algoritmo e os hiperparâmetros com o [Optuna](https://optuna.org/), com o servidor do MLflow ligado:
+
+```bash
+uv run just tune
+```
+
+A busca fica em `configs/tuning.yaml`: os algoritmos candidatos, o número de tentativas e a semente. Cada tentativa sorteia um algoritmo e os hiperparâmetros dele e é avaliada pela validação cruzada da regra de seleção, só nos dados de treino; a tentativa que fica abaixo da mediana das anteriores numa dobra é interrompida. O estudo fica no banco `optuna.db`, fora do Git, e continua de onde parou. Cada busca é uma execução do experimento `pet-adoption-tuning` no MLflow, com uma execução aninhada por tentativa. O melhor experimento vai para `configs/experiments/tuned.yaml`: para treiná-lo, aponte o `experiment_path` do `dvc.yaml` para ele, rode `uv run just train` e, em seguida, `uv run just promote`, que só o leva a `@champion` se ele vencer a regra de seleção.
+
 ## Validação dos dados
 
 Na preparação dos dados, os anúncios são validados por schemas do Pandera, em `src/pet_adoption/data/schemas.py`. Um problema estrutural, como uma coluna que falta, interrompe o comando `prepare`. As linhas com problemas pontuais, como uma espécie desconhecida ou uma identificação repetida, vão para a quarentena, em `data/quarantine/listings.csv`, com o motivo na coluna `motivo`, e o comando segue com as válidas; se a quarentena passar de 5% dos anúncios, o comando falha. A quarentena é uma saída do pipeline, versionada pelo DVC com os dados tratados.

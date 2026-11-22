@@ -130,16 +130,26 @@ def mlflow_uri(
 ) -> str:
     """Um MLflow próprio do teste, sem servidor: um banco SQLite e uma pasta.
 
-    O endereço vai para a configuração, pela variável de ambiente, e o
-    experimento do projeto já existe, com os artefatos na pasta temporária.
+    O endereço vai para a configuração, pela variável de ambiente, e os
+    experimentos do projeto já existem, com os artefatos na pasta temporária.
     """
     path = tmp_path / "mlflow.db"
     shutil.copy(empty_mlflow_db, path)
     uri = f"sqlite:///{path}"
-    MlflowClient(uri).create_experiment(
-        "pet-adoption", artifact_location=(tmp_path / "mlartifacts").as_uri()
-    )
+    for experiment in ("pet-adoption", "pet-adoption-tuning"):
+        MlflowClient(uri).create_experiment(
+            experiment, artifact_location=(tmp_path / experiment).as_uri()
+        )
     monkeypatch.setenv("PET_ADOPTION_MLFLOW__TRACKING_URI", uri)
     # uma fixture anterior pode ter lido a configuração sem o endereço
     get_settings.cache_clear()
     return uri
+
+
+@pytest.fixture
+def separable_data(make_prepared_data: ListingFactory) -> pd.DataFrame:
+    """Dados que o porte separa: a regressão logística vence a referência com folga."""
+    return make_prepared_data(
+        *[{"porte": "Pequeno", "adotado_rapido": "Sim"}] * 15,
+        *[{"porte": "Grande", "adotado_rapido": "Nao"}] * 15,
+    )

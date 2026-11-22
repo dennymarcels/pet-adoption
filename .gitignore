@@ -17,3 +17,6 @@ artifacts/
 # MLflow: o banco e os artefatos do servidor local
 mlflow.db
 mlartifacts/
+
+# Optuna: o banco dos estudos da busca de hiperparâmetros
+optuna.db

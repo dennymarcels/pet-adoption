@@ -44,6 +44,10 @@ mlflow:
 promote: test-model
     uv run pet-adoption promote
 
+# Busca o algoritmo e os hiperparâmetros; o melhor vai para configs/experiments/tuned.yaml
+tune:
+    uv run pet-adoption tune
+
 # Calcula as probabilidades dos anúncios de um CSV
 predict input output:
     uv run pet-adoption predict {{input}} {{output}}

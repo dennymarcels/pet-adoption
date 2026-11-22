@@ -1,0 +1,14 @@
+# A busca de hiperparâmetros: o próprio algoritmo é um hiperparâmetro. A métrica,
+# as dobras e a semente das dobras vêm da regra de seleção (selection.yaml).
+models:  # os candidatos: os 6 melhores do notebook, sem a árvore de decisão
+  - logistic_regression
+  - random_forest
+  - extra_trees
+  - hist_gradient_boosting
+  - knn
+  - svm
+trials: 60  # tentativas do estudo, somadas as podadas
+seed: 42  # semente do amostrador e dos modelos
+study: pet-adoption  # o nome do estudo no banco do Optuna
+storage: optuna.db  # o banco do estudo: a busca continua de onde parou
+output: configs/experiments/tuned.yaml  # o melhor experimento, treinável pelo pipeline

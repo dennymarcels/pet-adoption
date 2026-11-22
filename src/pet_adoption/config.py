@@ -9,10 +9,15 @@ __all__ = [
     "DummySettings",
     "LogisticRegressionSettings",
     "RandomForestSettings",
+    "ExtraTreesSettings",
+    "HistGradientBoostingSettings",
+    "KNNSettings",
+    "SVMSettings",
     "ModelSettings",
     "ExperimentSettings",
     "load_experiment",
     "SelectionSettings",
+    "TuningSettings",
 ]
 
 from functools import lru_cache
@@ -67,6 +72,8 @@ class MlflowSettings(BaseModel):
     tracking_uri: str
     # o experimento que agrupa as execuções do pipeline
     experiment: str
+    # o experimento que agrupa as buscas de hiperparâmetros
+    tuning_experiment: str
     # o nome do modelo no registro, com as versões e os aliases
     model_name: str
 
@@ -147,9 +154,57 @@ class RandomForestSettings(BaseModel):
     max_depth: int | None = Field(ge=1)
 
 
+class ExtraTreesSettings(BaseModel):
+    """As árvores extremamente aleatórias (*Extra Trees*)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: Literal["extra_trees"]
+    n_estimators: int = Field(ge=1)
+    min_samples_leaf: int = Field(ge=1)
+    max_depth: int | None = Field(ge=1)
+
+
+class HistGradientBoostingSettings(BaseModel):
+    """O *gradient boosting* por histograma."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: Literal["hist_gradient_boosting"]
+    learning_rate: float = Field(gt=0, le=1)
+    max_iter: int = Field(ge=1)
+    min_samples_leaf: int = Field(ge=1)
+
+
+class KNNSettings(BaseModel):
+    """Os vizinhos mais próximos (KNN)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: Literal["knn"]
+    n_neighbors: int = Field(ge=1)
+    weights: Literal["uniform", "distance"]
+
+
+class SVMSettings(BaseModel):
+    """O SVM com kernel RBF, calibrado para dar probabilidades."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: Literal["svm"]
+    C: float = Field(gt=0)
+    gamma: float = Field(gt=0)
+
+
 # o campo name diz qual classe valida o resto dos hiperparâmetros
 ModelSettings = Annotated[
-    DummySettings | LogisticRegressionSettings | RandomForestSettings,
+    DummySettings
+    | LogisticRegressionSettings
+    | RandomForestSettings
+    | ExtraTreesSettings
+    | HistGradientBoostingSettings
+    | KNNSettings
+    | SVMSettings,
     Field(discriminator="name"),
 ]
 
@@ -223,6 +278,54 @@ class SelectionSettings(BaseSettings):
     metric: Literal["roc_auc", "average_precision"]
     folds: int = Field(ge=2)
     seed: int = Field(ge=0)
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """Define as fontes: os argumentos da classe vencem o arquivo."""
+        return (init_settings, YamlConfigSettingsSource(settings_cls))
+
+
+class TuningSettings(BaseSettings):
+    """A busca de hiperparâmetros: os algoritmos candidatos e o estudo do Optuna.
+
+    Como o experimento e a regra de seleção, só vem do arquivo
+    `configs/tuning.yaml` e dos argumentos. A métrica, as dobras e a semente
+    das dobras vêm da regra de seleção, a mesma da promoção.
+    """
+
+    model_config = SettingsConfigDict(
+        yaml_file=_PROJECT_ROOT / "configs" / "tuning.yaml"
+    )
+
+    models: list[
+        Literal[
+            "logistic_regression",
+            "random_forest",
+            "extra_trees",
+            "hist_gradient_boosting",
+            "knn",
+            "svm",
+        ]
+    ] = Field(min_length=1)
+    trials: int = Field(ge=1)
+    seed: int = Field(ge=0)
+    study: str
+    storage: Path
+    output: Path
+
+    @field_validator("storage", "output", mode="before")
+    @classmethod
+    def resolve_from_root(cls, value: str | Path) -> Path:
+        """Interpreta os caminhos relativos a partir da raiz do repositório."""
+        path = Path(value)
+        return path if path.is_absolute() else _PROJECT_ROOT / path
 
     @classmethod
     def settings_customise_sources(
