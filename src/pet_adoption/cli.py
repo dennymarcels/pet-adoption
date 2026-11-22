@@ -33,6 +33,7 @@ from pet_adoption.logs import configure_logging
 from pet_adoption.models.evaluate import evaluate as evaluate_model
 from pet_adoption.models.persist import load_model, save_experiment, save_model
 from pet_adoption.models.predict import predict_proba
+from pet_adoption.models.registry import log_evaluation
 from pet_adoption.models.train import train as train_model
 
 app = typer.Typer(help="Previsão de adoção rápida de pets.")
@@ -172,18 +173,34 @@ def train(
 
 
 @app.command()
-def evaluate(data_path: Path | None = None, model_path: Path | None = None) -> None:
-    """Avalia o modelo salvo no conjunto de teste.
+def evaluate(
+    data_path: Path | None = None,
+    model_path: Path | None = None,
+    raw_data_path: Path | None = None,
+) -> None:
+    """Avalia o modelo salvo no conjunto de teste e registra a avaliação no MLflow.
 
     Lê os dados tratados pelo comando `prepare`. Sem as opções, os caminhos
-    vêm da configuração. As métricas são o
-    resultado do comando, e por isso saem na saída padrão, e não nos registros.
+    vêm da configuração; os dados brutos só entram no registro, pelo hash. As
+    métricas são o resultado do comando, e por isso saem na saída padrão, e
+    não nos registros.
     """
-    paths = start("evaluate").paths
+    settings = start("evaluate")
+    paths = settings.paths
+    model_path = model_path or paths.model
     _, test_data = split(load_listings(data_path or paths.prepared))
-    metrics = evaluate_model(load_model(model_path or paths.model), test_data)
+    model = load_model(model_path)
+    metrics = evaluate_model(model, test_data)
     for name, value in metrics.items():
         typer.echo(f"{name}: {value:.3f}")
+    log_evaluation(
+        settings.mlflow,
+        model,
+        metrics,
+        test_data,
+        model_path=model_path,
+        data_path=raw_data_path or paths.data,
+    )
 
 
 @app.command()

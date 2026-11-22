@@ -10,3 +10,6 @@ paths:
 logging:
   level: INFO
   format: console  # legível no terminal; em produção, json
+mlflow:
+  tracking_uri: http://127.0.0.1:5000  # o servidor local, iniciado por `just mlflow`
+  experiment: pet-adoption  # o experimento das execuções do pipeline

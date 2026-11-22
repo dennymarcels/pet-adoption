@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from conftest import EXPERIMENTS, ListingFactory
+from mlflow import MlflowClient
 from pytest_mock import MockerFixture
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.pipeline import Pipeline
@@ -17,6 +18,7 @@ from pet_adoption.config import load_experiment
 from pet_adoption.data.extract import load_listings
 from pet_adoption.features.columns import FEATURES
 from pet_adoption.models.persist import load_model
+from pet_adoption.models.registry import file_md5
 
 pytestmark = pytest.mark.integration
 
@@ -60,35 +62,48 @@ def test_prepare_saves_the_prepared_data_and_the_quarantine(
     assert quarantine["tipo"].tolist() == ["Papagaio"]
 
 
+@pytest.mark.slow
+@pytest.mark.usefixtures("mlflow_uri")
 def test_train_and_evaluate_do_not_write_the_quarantine(
     data_path: Path, tmp_path: Path
 ) -> None:
     (tmp_path / "quarantine.csv").unlink()
     options = ["--data-path", str(data_path)]
     model_options = ["--model-path", str(tmp_path / "model.joblib")]
+    raw_options = ["--raw-data-path", str(data_path)]
 
     train = CliRunner().invoke(app, ["train", *options, *model_options])
-    evaluate = CliRunner().invoke(app, ["evaluate", *options, *model_options])
+    evaluate = CliRunner().invoke(
+        app, ["evaluate", *options, *model_options, *raw_options]
+    )
 
     assert train.exit_code == 0
     assert evaluate.exit_code == 0
     assert not (tmp_path / "quarantine.csv").exists()
 
 
-def test_train_saves_a_model_that_evaluate_uses(
-    data_path: Path, tmp_path: Path
+@pytest.mark.slow
+def test_train_saves_a_model_that_evaluate_uses_and_logs(
+    data_path: Path, mlflow_uri: str, tmp_path: Path
 ) -> None:
     model_path = tmp_path / "model.joblib"
     options = ["--data-path", str(data_path), "--model-path", str(model_path)]
 
     train = CliRunner().invoke(app, ["train", *options])
-    evaluate = CliRunner().invoke(app, ["evaluate", *options])
+    evaluate = CliRunner().invoke(
+        app, ["evaluate", *options, "--raw-data-path", str(data_path)]
+    )
 
     assert train.exit_code == 0
     assert isinstance(load_model(model_path), Pipeline)
     assert evaluate.exit_code == 0
     for metric in ("roc_auc", "average_precision", "brier"):
         assert f"{metric}:" in evaluate.stdout
+    client = MlflowClient(mlflow_uri)
+    experiment = client.get_experiment_by_name("pet-adoption")
+    assert experiment is not None
+    (run,) = client.search_runs([experiment.experiment_id])
+    assert run.data.tags["model_md5"] == file_md5(model_path)
 
 
 def test_train_uses_the_chosen_experiment(data_path: Path, tmp_path: Path) -> None:

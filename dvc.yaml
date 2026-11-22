@@ -27,7 +27,8 @@ stages:
       - ${prepared_path}
       - src/pet_adoption/data/split.py
       - src/pet_adoption/features
-      - src/pet_adoption/models
+      - src/pet_adoption/models/train.py
+      - src/pet_adoption/models/persist.py
       - src/pet_adoption/config.py
       - src/pet_adoption/cli.py
     # o arquivo do experimento inteiro, sem um arquivo de parâmetros próprio
@@ -36,3 +37,19 @@ stages:
     outs:
       - artifacts/model.joblib
       - artifacts/model.yaml
+
+  # o modelo e os dados tratados → uma execução no MLflow, sem saídas no DVC
+  evaluate:
+    cmd: pet-adoption evaluate --data-path ${prepared_path} --raw-data-path ${raw_path}
+    deps:
+      - ${raw_path}
+      - ${prepared_path}
+      - artifacts/model.joblib
+      - artifacts/model.yaml
+      - src/pet_adoption/data/split.py
+      - src/pet_adoption/features/columns.py
+      - src/pet_adoption/models/evaluate.py
+      - src/pet_adoption/models/persist.py
+      - src/pet_adoption/models/registry.py
+      - src/pet_adoption/config.py
+      - src/pet_adoption/cli.py

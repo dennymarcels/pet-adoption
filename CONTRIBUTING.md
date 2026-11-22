@@ -11,7 +11,7 @@ uv run pre-commit install
 ## Organização do repositório
 
 - `src/pet_adoption/`: o pacote, onde ficam as regras e os cálculos.
-- `configs/`: a configuração versionada: `base.yaml`, com os caminhos e os registros, e os experimentos de treino, em `experiments/`.
+- `configs/`: a configuração versionada: `base.yaml`, com os caminhos, os registros e o servidor do MLflow, e os experimentos de treino, em `experiments/`.
 - `notebooks/`: o notebook de prova de conceito, que deu origem ao projeto.
 - `data/`: os dados, versionados pelo DVC, e não pelo Git: em `raw/`, a base original, que nunca é alterada; em `prepared/` e `quarantine/`, as saídas da preparação.
 - `dvc.yaml` e `dvc.lock`: o pipeline e o registro da última execução.
@@ -24,7 +24,7 @@ O projeto segue o fluxo de trabalho GitHub Flow:
 
 1. Crie uma branch a partir da `main` atualizada, com o tipo de mudança como prefixo. Os tipos são os mesmos das mensagens de commit: `feat`, `fix`, `docs`, `test`, `refactor`, `style`, `perf`, `build`, `ci` e `chore`; o significado de cada um está na [configuração convencional do commitlint](https://github.com/conventional-changelog/commitlint/tree/master/%40commitlint/config-conventional). Exemplos: `feat/train-command`, `fix/fee-limit`.
 2. Faça os commits na branch, com mensagens no padrão [Conventional Commits](https://www.conventionalcommits.org/pt-br/v1.0.0/): `tipo(escopo opcional): descrição`. Exemplos: `feat(cli): adiciona o comando de treino`, `fix(data): corrige o limite da taxa de adoção`.
-3. Se a mudança alterou os dados, o código das etapas do pipeline ou um experimento, rode o pipeline com `uv run dvc repro`, para o `dvc.lock` entrar no commit, e envie os dados e o modelo ao remoto com `uv run dvc push`. Envie a branch e abra um pull request para a `main`, preenchendo o template. O título do pull request segue o mesmo padrão das mensagens, porque vira a mensagem do commit na `main`.
+3. Se a mudança alterou os dados, o código das etapas do pipeline ou um experimento, rode o pipeline com `uv run just train`, com o servidor do MLflow ligado (`uv run just mlflow`), para o `dvc.lock` entrar no commit e a avaliação ficar registrada, e envie os dados e o modelo ao remoto com `uv run dvc push`. Envie a branch e abra um pull request para a `main`, preenchendo o template. O título do pull request segue o mesmo padrão das mensagens, porque vira a mensagem do commit na `main`.
 4. A integração contínua, no GitHub Actions, confere o pull request a cada push: os hooks do pre-commit, a suíte nas versões do Python que o projeto aceita, as vulnerabilidades das dependências e o título.
 5. Depois da revisão, com a integração contínua verde, o pull request é integrado por squash, e a branch é apagada.
 

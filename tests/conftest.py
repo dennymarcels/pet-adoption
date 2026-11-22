@@ -2,6 +2,7 @@
 
 import logging
 import os
+import shutil
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -10,6 +11,7 @@ import pandas as pd
 import pytest
 import structlog
 from hypothesis import settings
+from mlflow import MlflowClient
 
 from pet_adoption.config import (
     ExperimentSettings,
@@ -101,12 +103,43 @@ def fresh_settings() -> Iterator[None]:
 
 @pytest.fixture(autouse=True)
 def fresh_logging() -> Iterator[None]:
-    """Desfaz, depois de cada teste, a configuração dos registros.
+    """Desfaz, depois de cada teste, a configuração e o contexto dos registros.
 
     Um comando chamado pelo `CliRunner` liga os registros à saída de erro da
     chamada, que se fecha no fim dela: sem isto, os testes seguintes escrevem
-    num arquivo fechado.
+    num arquivo fechado. O contexto, como o identificador da execução do
+    MLflow, também passaria de um teste ao seguinte.
     """
     yield
     logging.getLogger().handlers.clear()
     structlog.reset_defaults()
+    structlog.contextvars.clear_contextvars()
+
+
+@pytest.fixture(scope="session")
+def empty_mlflow_db(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Um banco do MLflow vazio, criado uma vez: as tabelas levam segundos."""
+    path = tmp_path_factory.mktemp("mlflow") / "mlflow.db"
+    MlflowClient(f"sqlite:///{path}").search_experiments()
+    return path
+
+
+@pytest.fixture
+def mlflow_uri(
+    empty_mlflow_db: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> str:
+    """Um MLflow próprio do teste, sem servidor: um banco SQLite e uma pasta.
+
+    O endereço vai para a configuração, pela variável de ambiente, e o
+    experimento do projeto já existe, com os artefatos na pasta temporária.
+    """
+    path = tmp_path / "mlflow.db"
+    shutil.copy(empty_mlflow_db, path)
+    uri = f"sqlite:///{path}"
+    MlflowClient(uri).create_experiment(
+        "pet-adoption", artifact_location=(tmp_path / "mlartifacts").as_uri()
+    )
+    monkeypatch.setenv("PET_ADOPTION_MLFLOW__TRACKING_URI", uri)
+    # uma fixture anterior pode ter lido a configuração sem o endereço
+    get_settings.cache_clear()
+    return uri

@@ -3,6 +3,7 @@
 __all__ = [
     "PathsSettings",
     "LoggingSettings",
+    "MlflowSettings",
     "Settings",
     "get_settings",
     "DummySettings",
@@ -58,6 +59,15 @@ class LoggingSettings(BaseModel):
     format: Literal["console", "json"]
 
 
+class MlflowSettings(BaseModel):
+    """Servidor do MLflow, obrigatório: vem de `configs/base.yaml`."""
+
+    # o endereço do servidor que guarda as execuções e o registro de modelos
+    tracking_uri: str
+    # o experimento que agrupa as execuções do pipeline
+    experiment: str
+
+
 class Settings(BaseSettings):
     """Configuração do `pet-adoption`.
 
@@ -75,6 +85,7 @@ class Settings(BaseSettings):
 
     paths: PathsSettings
     logging: LoggingSettings
+    mlflow: MlflowSettings
     # Chave de acesso à API de predição: um segredo, lido do .env ou do ambiente,
     # nunca do arquivo versionado. Reservada para a API, ainda não usada.
     api_key: SecretStr | None = None

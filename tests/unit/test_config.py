@@ -48,6 +48,15 @@ def test_environment_variable_overrides_yaml(monkeypatch: pytest.MonkeyPatch) ->
     assert get_settings().logging.level == "DEBUG"
 
 
+def test_mlflow_address_comes_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PET_ADOPTION_MLFLOW__TRACKING_URI", "http://mlflow:5000")
+    settings = get_settings()
+    assert settings.mlflow.tracking_uri == "http://mlflow:5000"
+    assert settings.mlflow.experiment == "pet-adoption"
+
+
 def test_dotenv_ignores_variables_without_the_prefix(env_file: Path) -> None:
     env_file.write_text(
         "COMPOSE_PROJECT_NAME=pet-adoption\nPET_ADOPTION_LOGGING__LEVEL=DEBUG\n"

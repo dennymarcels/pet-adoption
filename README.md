@@ -22,15 +22,20 @@ uv run dvc pull
 
 ## Execução
 
-Prepare os dados e treine o modelo pelo pipeline do DVC, avalie o modelo no conjunto de teste e calcule as probabilidades de adoção rápida dos anúncios de um CSV:
+O pipeline registra cada avaliação no servidor do MLflow: inicie-o num terminal à parte e deixe-o ligado (seção "Rastreamento"):
 
 ```bash
-uv run dvc repro
-uv run pet-adoption evaluate
+uv run just mlflow
+```
+
+Em outro terminal, prepare os dados, treine e avalie o modelo pelo pipeline do DVC e calcule as probabilidades de adoção rápida dos anúncios de um CSV:
+
+```bash
+uv run just train
 uv run pet-adoption predict data/raw/pets_adoption_br.csv artifacts/predictions.csv
 ```
 
-O pipeline, em `dvc.yaml`, tem 2 etapas, cada uma com um comando do pacote: `prepare`, que valida e trata os anúncios brutos e grava os dados tratados, em `data/prepared/listings.csv`, e a quarentena; e `train`, que treina o experimento de `configs/experiments/logistic_regression.yaml` com os dados tratados. O `dvc repro` só roda de novo a etapa cujos dados, código ou experimento mudaram, e registra no `dvc.lock` a versão de cada um, o que liga o modelo aos dados que o treinaram. Depois de rodar o pipeline, envie os dados e o modelo ao remoto com `uv run dvc push`.
+O pipeline, em `dvc.yaml`, tem 3 etapas, cada uma com um comando do pacote: `prepare`, que valida e trata os anúncios brutos e grava os dados tratados, em `data/prepared/listings.csv`, e a quarentena; `train`, que treina o experimento de `configs/experiments/logistic_regression.yaml` com os dados tratados; e `evaluate`, que avalia o modelo no conjunto de teste e registra a avaliação no MLflow. A receita `train` roda o `dvc repro`, que só roda de novo a etapa cujos dados, código ou experimento mudaram, e registra no `dvc.lock` a versão de cada um, o que liga o modelo aos dados que o treinaram. Depois de rodar o pipeline, envie os dados e o modelo ao remoto com `uv run dvc push`.
 
 Cada comando mostra as suas opções com `--help`, e `uv run pet-adoption --version` mostra a versão instalada. Os comandos do dia a dia também estão no `justfile`: `uv run just --list` lista todas as receitas.
 
@@ -61,6 +66,10 @@ Os valores do experimento só vêm do arquivo e da linha de comando: o `.env` e 
 ## Dados
 
 Os dados ficam fora do Git, versionados pelo [DVC](https://dvc.org/): o Git guarda só um arquivo pequeno para cada um, como `data/raw/pets_adoption_br.csv.dvc`, com o hash do conteúdo, e o conteúdo fica no remoto do DVC, configurado no `.dvc/config`, a pasta `dvc-storage` ao lado do repositório. O `uv run dvc pull` traz os dados da versão do commit atual; depois de mudar os dados, o `uv run dvc push` os envia ao remoto.
+
+## Rastreamento
+
+As avaliações ficam no [MLflow](https://mlflow.org/), num servidor local iniciado por `uv run just mlflow`, que guarda as execuções no banco `mlflow.db` e os artefatos na pasta `mlartifacts/`, na raiz do repositório e fora do Git. A interface fica em http://127.0.0.1:5000: cada execução do experimento `pet-adoption` tem o experimento do treino, as métricas do conjunto de teste, o modelo e as tags `data_md5` e `model_md5`, o hash dos dados brutos e o do modelo, iguais aos do DVC. O endereço do servidor e o nome do experimento ficam no grupo `mlflow` do `configs/base.yaml`. O MLflow se configura por variáveis de ambiente, definidas no `justfile` para todas as receitas: sem o envio de dados de uso (`MLFLOW_DISABLE_TELEMETRY`), com os registros no formato do projeto (`MLFLOW_CONFIGURE_LOGGING`) e com poucas novas tentativas de uma requisição que falha, para um servidor desligado dar erro logo (`MLFLOW_HTTP_REQUEST_MAX_RETRIES` e `MLFLOW_HTTP_REQUEST_TIMEOUT`).
 
 ## Validação dos dados
 

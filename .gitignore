@@ -13,3 +13,7 @@ artifacts/
 
 # Testes: dados da cobertura
 .coverage
+
+# MLflow: o banco e os artefatos do servidor local
+mlflow.db
+mlartifacts/
