@@ -1,18 +1,35 @@
-"""Testes do registro das avaliações no MLflow."""
+"""Testes do registro das avaliações, da regra de seleção e da promoção."""
 
+from collections.abc import Callable
 from pathlib import Path
 
 import mlflow
+import pandas as pd
 import pytest
 import yaml
 from conftest import EXPERIMENTS, ListingFactory
 from mlflow import MlflowClient
 
-from pet_adoption.config import ExperimentSettings, get_settings, load_experiment
+from pet_adoption.config import (
+    DummySettings,
+    ExperimentSettings,
+    SelectionSettings,
+    get_settings,
+    load_experiment,
+)
 from pet_adoption.features.columns import FEATURES
 from pet_adoption.models.persist import save_experiment, save_model
-from pet_adoption.models.registry import file_md5, log_evaluation
+from pet_adoption.models.registry import (
+    Promotion,
+    challenger_wins,
+    file_md5,
+    log_evaluation,
+    promote,
+)
 from pet_adoption.models.train import train
+
+# a regra do projeto com 3 dobras, para os dados pequenos da fábrica
+SELECTION = SelectionSettings(metric="roc_auc", folds=3, seed=42)
 
 ROOT = Path(__file__).parents[2]
 
@@ -70,6 +87,11 @@ def test_log_evaluation_records_the_run_and_the_model(
     ).all()
 
 
+def folds(*values: tuple[float, float]) -> list[dict[str, float]]:
+    """As métricas de cada dobra, a partir dos pares (ROC AUC, Brier)."""
+    return [{"roc_auc": auc, "brier": brier} for auc, brier in values]
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize(
     "path", sorted(EXPERIMENTS.glob("*.yaml")), ids=lambda path: path.stem
@@ -104,3 +126,135 @@ def test_log_evaluation_records_the_model_of_each_experiment(
         logged_model.predict_proba(data[FEATURES])
         == model.predict_proba(data[FEATURES])
     ).all()
+
+
+@pytest.mark.parametrize(
+    ("challenger", "champion", "wins"),
+    [
+        # a média supera a do campeão por mais de um desvio padrão
+        (folds((0.80, 0.20), (0.82, 0.20)), folds((0.70, 0.18), (0.72, 0.18)), True),
+        # a média fica abaixo por mais de um desvio padrão
+        (folds((0.70, 0.18), (0.72, 0.18)), folds((0.80, 0.20), (0.82, 0.20)), False),
+        # dentro de um desvio padrão: decide o Brier menor
+        (folds((0.74, 0.17), (0.78, 0.17)), folds((0.75, 0.18), (0.77, 0.18)), True),
+        (folds((0.74, 0.19), (0.78, 0.19)), folds((0.75, 0.18), (0.77, 0.18)), False),
+        # o empate: o campeão fica
+        (folds((0.75, 0.18), (0.77, 0.18)), folds((0.75, 0.18), (0.77, 0.18)), False),
+    ],
+    ids=["better", "worse", "tie-lower-brier", "tie-higher-brier", "same"],
+)
+def test_challenger_wins_follows_the_selection_rule(
+    challenger: list[dict[str, float]], champion: list[dict[str, float]], wins: bool
+) -> None:
+    assert challenger_wins(challenger, champion, "roc_auc") is wins
+
+
+@pytest.fixture
+def separable_data(make_prepared_data: ListingFactory) -> pd.DataFrame:
+    """Dados que o porte separa: a regressão logística vence a referência com folga."""
+    return make_prepared_data(
+        *[{"porte": "Pequeno", "adotado_rapido": "Sim"}] * 15,
+        *[{"porte": "Grande", "adotado_rapido": "Nao"}] * 15,
+    )
+
+
+@pytest.fixture
+def register_version(
+    separable_data: pd.DataFrame, mlflow_uri: str, tmp_path: Path
+) -> Callable[[ExperimentSettings], None]:
+    """Registra uma versão nova do modelo de um experimento, como `@challenger`."""
+
+    def register(experiment: ExperimentSettings) -> None:
+        model = train(separable_data, experiment)
+        model_path = tmp_path / experiment.model.name / "model.joblib"
+        save_model(model, model_path)
+        save_experiment(experiment, model_path.with_suffix(".yaml"))
+        log_evaluation(
+            get_settings().mlflow,
+            model,
+            {"roc_auc": 0.5},
+            separable_data,
+            model_path=model_path,
+            data_path=model_path,
+        )
+
+    return register
+
+
+DUMMY = ExperimentSettings(seed=42, model=DummySettings(name="dummy", strategy="prior"))
+
+
+@pytest.mark.slow
+def test_first_challenger_is_promoted_without_champion(
+    experiment: ExperimentSettings,
+    register_version: Callable[[ExperimentSettings], None],
+    separable_data: pd.DataFrame,
+) -> None:
+    register_version(experiment)
+
+    result = promote(get_settings().mlflow, SELECTION, separable_data)
+
+    assert result == Promotion(challenger="1", champion=None, promoted=True)
+    champion = mlflow.sklearn.load_model("models:/pet-adoption@champion")
+    assert champion.named_steps["model"].__class__.__name__ == "LogisticRegression"
+
+
+@pytest.mark.slow
+def test_better_challenger_replaces_the_champion(
+    experiment: ExperimentSettings,
+    register_version: Callable[[ExperimentSettings], None],
+    separable_data: pd.DataFrame,
+    mlflow_uri: str,
+) -> None:
+    settings = get_settings().mlflow
+    register_version(DUMMY)
+    promote(settings, SELECTION, separable_data)
+    register_version(experiment)
+
+    result = promote(settings, SELECTION, separable_data)
+
+    assert result == Promotion(challenger="2", champion="1", promoted=True)
+    client = MlflowClient(mlflow_uri)
+    assert (
+        str(client.get_model_version_by_alias("pet-adoption", "champion").version)
+        == "2"
+    )
+    assert client.get_model_version("pet-adoption", "2").tags["promotion"] == "promoted"
+
+
+@pytest.mark.slow
+def test_worse_challenger_is_rejected(
+    experiment: ExperimentSettings,
+    register_version: Callable[[ExperimentSettings], None],
+    separable_data: pd.DataFrame,
+    mlflow_uri: str,
+) -> None:
+    settings = get_settings().mlflow
+    register_version(experiment)
+    promote(settings, SELECTION, separable_data)
+    register_version(DUMMY)
+
+    result = promote(settings, SELECTION, separable_data)
+
+    assert result == Promotion(challenger="2", champion="1", promoted=False)
+    client = MlflowClient(mlflow_uri)
+    assert (
+        str(client.get_model_version_by_alias("pet-adoption", "champion").version)
+        == "1"
+    )
+    assert client.get_model_version("pet-adoption", "2").tags["promotion"] == "rejected"
+
+
+@pytest.mark.slow
+def test_champion_is_not_compared_with_itself(
+    experiment: ExperimentSettings,
+    register_version: Callable[[ExperimentSettings], None],
+    separable_data: pd.DataFrame,
+) -> None:
+    settings = get_settings().mlflow
+    register_version(experiment)
+    promote(settings, SELECTION, separable_data)
+
+    result = promote(settings, SELECTION, separable_data)
+
+    assert result == Promotion(challenger="1", champion="1", promoted=False)

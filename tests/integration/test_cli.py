@@ -18,7 +18,7 @@ from pet_adoption.config import load_experiment
 from pet_adoption.data.extract import load_listings
 from pet_adoption.features.columns import FEATURES
 from pet_adoption.models.persist import load_model
-from pet_adoption.models.registry import file_md5
+from pet_adoption.models.registry import Promotion, file_md5
 
 pytestmark = pytest.mark.integration
 
@@ -152,6 +152,50 @@ def test_train_saves_the_experiment_and_repeats_from_it(
     data = load_listings(data_path)[FEATURES]
     first_model, second_model = load_model(first_path), load_model(second_path)
     assert (first_model.predict_proba(data) == second_model.predict_proba(data)).all()
+
+
+@pytest.mark.slow
+def test_promote_promotes_the_first_challenger(
+    data_path: Path, mlflow_uri: str, tmp_path: Path
+) -> None:
+    options = ["--data-path", str(data_path)]
+    model_options = ["--model-path", str(tmp_path / "model.joblib")]
+    CliRunner().invoke(app, ["train", *options, *model_options])
+    CliRunner().invoke(
+        app,
+        ["evaluate", *options, *model_options, "--raw-data-path", str(data_path)],
+    )
+
+    result = CliRunner().invoke(app, ["promote", *options])
+
+    assert result.exit_code == 0
+    assert result.stdout == "Versão 1 promovida a @champion: não havia campeão.\n"
+
+
+@pytest.mark.parametrize(
+    ("promotion", "message"),
+    [
+        (
+            Promotion("2", "1", promoted=True),
+            "Versão 2 promovida a @champion, no lugar da versão 1.",
+        ),
+        (
+            Promotion("2", "1", promoted=False),
+            "Versão 2 recusada: a versão 1 continua @champion.",
+        ),
+        (Promotion("1", "1", promoted=False), "A versão 1 já é a @champion."),
+    ],
+    ids=["promoted", "rejected", "already-champion"],
+)
+def test_promote_describes_the_decision(
+    data_path: Path, mocker: MockerFixture, promotion: Promotion, message: str
+) -> None:
+    mocker.patch("pet_adoption.cli.promote_model", return_value=promotion)
+
+    result = CliRunner().invoke(app, ["promote", "--data-path", str(data_path)])
+
+    assert result.exit_code == 0
+    assert result.stdout == f"{message}\n"
 
 
 def test_predict_writes_the_model_probabilities(

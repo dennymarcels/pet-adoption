@@ -1,0 +1,6 @@
+# A regra de seleção entre 2 modelos, definida no notebook antes dos resultados:
+# vence a maior média da métrica na validação cruzada do conjunto de treino; com
+# uma diferença menor que um desvio padrão, o menor Brier score.
+metric: roc_auc
+folds: 5  # dobras da validação cruzada estratificada
+seed: 42  # semente da divisão em dobras

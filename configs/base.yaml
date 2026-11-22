@@ -13,3 +13,4 @@ logging:
 mlflow:
   tracking_uri: http://127.0.0.1:5000  # o servidor local, iniciado por `just mlflow`
   experiment: pet-adoption  # o experimento das execuções do pipeline
+  model_name: pet-adoption  # o modelo no registro

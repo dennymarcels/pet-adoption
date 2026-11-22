@@ -43,7 +43,7 @@ O notebook de prova de conceito, em `notebooks/pet_adoption_poc.ipynb`, usa as f
 
 ## Testes
 
-A suíte fica em `tests/`: testes de unidade em `tests/unit/`, de integração e de ponta a ponta em `tests/integration/`, os testes do modelo treinado em `tests/model/` e o teste de regressão, que compara o pipeline com as saídas do notebook, em `tests/characterization/`. Rode tudo, com a medição da cobertura, com `uv run just test`; a suíte falha se a cobertura do pacote ficar abaixo do limite. No dia a dia, `uv run just test-fast` roda só os testes rápidos, sem a cobertura; um hook do pre-commit os roda antes de cada push. Os testes do modelo rodam depois do treino, sobre o modelo gravado e os dados tratados: `uv run just train`, que roda o pipeline, e, em seguida, `uv run just test-model`.
+A suíte fica em `tests/`: testes de unidade em `tests/unit/`, de integração e de ponta a ponta em `tests/integration/`, os testes do modelo treinado em `tests/model/` e o teste de regressão, que compara o pipeline com as saídas do notebook, em `tests/characterization/`. Rode tudo, com a medição da cobertura, com `uv run just test`; a suíte falha se a cobertura do pacote ficar abaixo do limite. No dia a dia, `uv run just test-fast` roda só os testes rápidos, sem a cobertura; um hook do pre-commit os roda antes de cada push. Os testes do modelo rodam depois do treino, sobre o candidato do registro e os dados tratados, com o servidor do MLflow ligado: `uv run just train`, que roda o pipeline, e, em seguida, `uv run just test-model`, que a receita `promote` também roda.
 
 ## Configuração
 
@@ -69,7 +69,17 @@ Os dados ficam fora do Git, versionados pelo [DVC](https://dvc.org/): o Git guar
 
 ## Rastreamento
 
-As avaliações ficam no [MLflow](https://mlflow.org/), num servidor local iniciado por `uv run just mlflow`, que guarda as execuções no banco `mlflow.db` e os artefatos na pasta `mlartifacts/`, na raiz do repositório e fora do Git. A interface fica em http://127.0.0.1:5000: cada execução do experimento `pet-adoption` tem o experimento do treino, as métricas do conjunto de teste, o modelo e as tags `data_md5` e `model_md5`, o hash dos dados brutos e o do modelo, iguais aos do DVC. O endereço do servidor e o nome do experimento ficam no grupo `mlflow` do `configs/base.yaml`. O MLflow se configura por variáveis de ambiente, definidas no `justfile` para todas as receitas: sem o envio de dados de uso (`MLFLOW_DISABLE_TELEMETRY`), com os registros no formato do projeto (`MLFLOW_CONFIGURE_LOGGING`) e com poucas novas tentativas de uma requisição que falha, para um servidor desligado dar erro logo (`MLFLOW_HTTP_REQUEST_MAX_RETRIES` e `MLFLOW_HTTP_REQUEST_TIMEOUT`).
+As avaliações ficam no [MLflow](https://mlflow.org/), num servidor local iniciado por `uv run just mlflow`, que guarda as execuções no banco `mlflow.db` e os artefatos na pasta `mlartifacts/`, na raiz do repositório e fora do Git. A interface fica em http://127.0.0.1:5000: cada execução do experimento `pet-adoption` tem o experimento do treino, as métricas do conjunto de teste, o modelo e as tags `data_md5` e `model_md5`, o hash dos dados brutos e o do modelo, iguais aos do DVC. O endereço do servidor, o nome do experimento e o do modelo ficam no grupo `mlflow` do `configs/base.yaml`.
+
+Cada avaliação registra o modelo como uma versão nova do modelo `pet-adoption`, com o alias `@challenger`, o candidato. Quem usa o modelo pede o `@champion`, que só muda pela promoção:
+
+```bash
+uv run just promote
+```
+
+A receita roda os testes do modelo sobre o candidato e, se eles passarem, o comando `promote`, que compara o candidato com o campeão pela regra de seleção de `configs/selection.yaml`, definida no notebook antes dos resultados: a validação cruzada dos 2 experimentos nos dados de treino; vence a maior ROC AUC média, se a diferença passar de um desvio padrão, ou, dentro dele, o menor *Brier score*. No empate, o campeão fica. Sem campeão, o candidato que passa nos testes é promovido.
+
+O MLflow se configura por variáveis de ambiente, definidas no `justfile` para todas as receitas: sem o envio de dados de uso (`MLFLOW_DISABLE_TELEMETRY`), com os registros no formato do projeto (`MLFLOW_CONFIGURE_LOGGING`) e com poucas novas tentativas de uma requisição que falha, para um servidor desligado dar erro logo (`MLFLOW_HTTP_REQUEST_MAX_RETRIES` e `MLFLOW_HTTP_REQUEST_TIMEOUT`).
 
 ## Validação dos dados
 

@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from pet_adoption.config import (
     ExperimentSettings,
+    SelectionSettings,
     Settings,
     get_settings,
     load_experiment,
@@ -156,3 +157,14 @@ def test_experiment_ignores_the_environment(
 def test_missing_experiment_file_is_rejected(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError, match="experimento"):
         load_experiment(tmp_path / "missing.yaml")
+
+
+def test_selection_rule_comes_only_from_its_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("FOLDS", "3")
+    monkeypatch.setenv("PET_ADOPTION_FOLDS", "3")
+
+    selection = SelectionSettings()
+
+    assert (selection.metric, selection.folds, selection.seed) == ("roc_auc", 5, 42)

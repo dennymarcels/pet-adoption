@@ -12,6 +12,7 @@ __all__ = [
     "ModelSettings",
     "ExperimentSettings",
     "load_experiment",
+    "SelectionSettings",
 ]
 
 from functools import lru_cache
@@ -66,6 +67,8 @@ class MlflowSettings(BaseModel):
     tracking_uri: str
     # o experimento que agrupa as execuções do pipeline
     experiment: str
+    # o nome do modelo no registro, com as versões e os aliases
+    model_name: str
 
 
 class Settings(BaseSettings):
@@ -202,3 +205,33 @@ def load_experiment(
         model_config = SettingsConfigDict(yaml_file=path, title="ExperimentSettings")
 
     return ExperimentFromFile(**(overrides or {}))
+
+
+class SelectionSettings(BaseSettings):
+    """A regra de seleção, definida antes de ver os resultados.
+
+    Os modelos são comparados pela validação cruzada no conjunto de treino: a
+    média da métrica decide quando a diferença passa de um desvio padrão e,
+    dentro dele, o menor *Brier score*. A regra muda o resultado e, como o
+    experimento, só vem do arquivo `configs/selection.yaml` e dos argumentos.
+    """
+
+    model_config = SettingsConfigDict(
+        yaml_file=_PROJECT_ROOT / "configs" / "selection.yaml"
+    )
+
+    metric: Literal["roc_auc", "average_precision"]
+    folds: int = Field(ge=2)
+    seed: int = Field(ge=0)
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """Define as fontes: os argumentos da classe vencem o arquivo."""
+        return (init_settings, YamlConfigSettingsSource(settings_cls))

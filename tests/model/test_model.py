@@ -1,8 +1,10 @@
-"""Testes do modelo treinado: rodam depois do treino, sobre o modelo gravado."""
+"""Testes do modelo candidato: rodam depois do treino, antes da promoção."""
 
+import mlflow
 import pandas as pd
 import pytest
 from conftest import ListingFactory
+from mlflow.exceptions import MlflowException
 from sklearn.dummy import DummyClassifier
 from sklearn.pipeline import Pipeline
 
@@ -12,7 +14,6 @@ from pet_adoption.data.extract import load_listings
 from pet_adoption.data.split import split
 from pet_adoption.features.columns import FEATURES, TARGET
 from pet_adoption.models.evaluate import evaluate
-from pet_adoption.models.persist import load_model
 from pet_adoption.models.predict import predict_proba
 
 pytestmark = pytest.mark.model
@@ -26,11 +27,21 @@ Datasets = tuple[pd.DataFrame, pd.DataFrame]
 
 @pytest.fixture(scope="module")
 def model() -> Pipeline:
-    """O modelo gravado pelo comando de treino; sem ele, os testes são pulados."""
-    path = get_settings().paths.model
-    if not path.exists():
-        pytest.skip(f"Modelo não encontrado em {path}: rode `just train` antes")
-    return load_model(path)
+    """O candidato do registro, o modelo que a promoção avalia.
+
+    Sem o servidor do MLflow ou sem um candidato, os testes são pulados.
+    """
+    settings = get_settings().mlflow
+    mlflow.set_tracking_uri(settings.tracking_uri)
+    try:
+        model: Pipeline = mlflow.sklearn.load_model(
+            f"models:/{settings.model_name}@challenger"
+        )
+    except MlflowException as error:
+        pytest.skip(
+            f"Sem o candidato no registro: rode `just mlflow` e `just train` ({error})"
+        )
+    return model
 
 
 @pytest.fixture(scope="module")

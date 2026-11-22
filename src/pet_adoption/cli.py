@@ -1,4 +1,4 @@
-"""Linha de comando do `pet-adoption`: preparação, treino, avaliação e predição."""
+"""Linha de comando do `pet-adoption`: do preparo dos dados à promoção do modelo."""
 
 __all__ = [
     "app",
@@ -9,6 +9,7 @@ __all__ = [
     "prepare",
     "train",
     "evaluate",
+    "promote",
     "predict",
     "main",
 ]
@@ -23,7 +24,12 @@ import typer
 import yaml
 
 from pet_adoption import __version__
-from pet_adoption.config import Settings, get_settings, load_experiment
+from pet_adoption.config import (
+    SelectionSettings,
+    Settings,
+    get_settings,
+    load_experiment,
+)
 from pet_adoption.data.clean import add_target, clean
 from pet_adoption.data.extract import load_listings
 from pet_adoption.data.split import split
@@ -33,7 +39,8 @@ from pet_adoption.logs import configure_logging
 from pet_adoption.models.evaluate import evaluate as evaluate_model
 from pet_adoption.models.persist import load_model, save_experiment, save_model
 from pet_adoption.models.predict import predict_proba
-from pet_adoption.models.registry import log_evaluation
+from pet_adoption.models.registry import Promotion, log_evaluation
+from pet_adoption.models.registry import promote as promote_model
 from pet_adoption.models.train import train as train_model
 
 app = typer.Typer(help="Previsão de adoção rápida de pets.")
@@ -200,6 +207,37 @@ def evaluate(
         test_data,
         model_path=model_path,
         data_path=raw_data_path or paths.data,
+    )
+
+
+@app.command()
+def promote(data_path: Path | None = None) -> None:
+    """Promove o candidato do registro a `@champion`, se ele vencer a regra de seleção.
+
+    Compara o candidato (`@challenger`) com o campeão pela validação cruzada
+    nos dados de treino; sem a opção, o caminho dos dados tratados vem da
+    configuração. Rode depois dos testes do modelo: `just promote` roda os 2.
+    """
+    settings = start("promote")
+    train_data, _ = split(load_listings(data_path or settings.paths.prepared))
+    result = promote_model(settings.mlflow, SelectionSettings(), train_data)
+    typer.echo(_describe(result))
+
+
+def _describe(result: Promotion) -> str:
+    """Descreve o resultado da promoção para quem rodou o comando."""
+    if result.champion is None:
+        return f"Versão {result.challenger} promovida a @champion: não havia campeão."
+    if result.champion == result.challenger:
+        return f"A versão {result.challenger} já é a @champion."
+    if result.promoted:
+        return (
+            f"Versão {result.challenger} promovida a @champion, "
+            f"no lugar da versão {result.champion}."
+        )
+    return (
+        f"Versão {result.challenger} recusada: "
+        f"a versão {result.champion} continua @champion."
     )
 
 

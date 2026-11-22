@@ -28,7 +28,7 @@ test:
 test-fast:
     uv run pytest -m "not slow and not model" --no-cov
 
-# Testa o modelo gravado pelo treino: rode depois de `just train`
+# Testa o candidato (@challenger) do registro: rode depois de `just train`
 test-model:
     uv run pytest -m model --no-cov
 
@@ -39,6 +39,10 @@ train:
 # Inicia o servidor do MLflow em http://127.0.0.1:5000, com o banco em mlflow.db
 mlflow:
     uv run mlflow server --backend-store-uri sqlite:///mlflow.db
+
+# Testa o candidato e, se ele passar, o promove a @champion pela regra de seleção
+promote: test-model
+    uv run pet-adoption promote
 
 # Calcula as probabilidades dos anúncios de um CSV
 predict input output:
