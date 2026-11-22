@@ -6,6 +6,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 <!-- versões -->
 
+## [0.13.0](../../compare/v0.12.0...v0.13.0) - 2026-11-22
+
+### Adicionado
+
+- Busca o algoritmo e os hiperparâmetros com o Optuna.
+
 ## [0.12.0](../../compare/v0.11.0...v0.12.0) - 2026-11-22
 
 ### Adicionado
