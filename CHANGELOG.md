@@ -6,6 +6,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 <!-- versões -->
 
+## [0.11.0](../../compare/v0.10.0...v0.11.0) - 2026-11-22
+
+### Adicionado
+
+- Registra cada avaliação do pipeline no MLflow.
+
 ## [0.10.0](../../compare/v0.9.0...v0.10.0) - 2026-11-20
 
 ### Adicionado
