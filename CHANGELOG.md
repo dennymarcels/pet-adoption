@@ -6,6 +6,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 <!-- versões -->
 
+## [0.15.0](../../compare/v0.14.0...v0.15.0) - 2026-11-23
+
+### Adicionado
+
+- Carrega o modelo do registro com a conferência do hash.
+
 ## [0.14.0](../../compare/v0.13.0...v0.14.0) - 2026-11-23
 
 ### Adicionado
