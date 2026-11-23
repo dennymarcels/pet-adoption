@@ -18,7 +18,7 @@ from pet_adoption.config import (
     get_settings,
     load_experiment,
 )
-from pet_adoption.features.columns import FEATURES, TARGET
+from pet_adoption.features.columns import INPUT_COLUMNS, TARGET
 from pet_adoption.models.persist import save_experiment, save_model
 from pet_adoption.models.registry import log_evaluation
 from pet_adoption.models.train import build_model
@@ -63,8 +63,8 @@ def test_each_search_space_gives_a_trainable_experiment(
     experiment = suggest_experiment(study.ask(), TuningSettings())
 
     assert experiment.model.name == algorithm
-    model = build_model(experiment).fit(data[FEATURES], data[TARGET])
-    assert model.predict_proba(data[FEATURES]).shape == (120, 2)
+    model = build_model(experiment).fit(data[INPUT_COLUMNS], data[TARGET])
+    assert model.predict_proba(data[INPUT_COLUMNS]).shape == (120, 2)
 
 
 @pytest.mark.slow
@@ -82,8 +82,8 @@ def test_each_search_space_gives_a_model_that_mlflow_records(
     study = optuna.create_study()
     study.enqueue_trial({"model": algorithm})
     experiment = suggest_experiment(study.ask(), TuningSettings())
-    model = build_model(experiment).fit(data[FEATURES], data[TARGET])
-    model_path, data_path = tmp_path / "model.joblib", tmp_path / "raw.csv"
+    model = build_model(experiment).fit(data[INPUT_COLUMNS], data[TARGET])
+    model_path, data_path = tmp_path / "model.skops", tmp_path / "raw.csv"
     save_model(model, model_path)
     save_experiment(experiment, model_path.with_suffix(".yaml"))
     data_path.write_text("id_pet\nP00001\n")
@@ -99,8 +99,8 @@ def test_each_search_space_gives_a_model_that_mlflow_records(
 
     logged_model = mlflow.sklearn.load_model(f"runs:/{run_id}/model")
     assert (
-        logged_model.predict_proba(data[FEATURES])
-        == model.predict_proba(data[FEATURES])
+        logged_model.predict_proba(data[INPUT_COLUMNS])
+        == model.predict_proba(data[INPUT_COLUMNS])
     ).all()
 
 

@@ -1,13 +1,8 @@
-"""Regras determinísticas de limpeza dos anúncios."""
+"""O alvo do modelo, criado a partir da coluna da base."""
 
-__all__ = ["add_target", "clean"]
+__all__ = ["add_target"]
 
 import pandas as pd
-import structlog
-
-from pet_adoption.data.domain import AGE_SENTINEL, MAX_ADOPTION_FEE, MAX_QUANTITY
-
-_logger = structlog.get_logger(__name__)
 
 
 def add_target(listings: pd.DataFrame) -> pd.DataFrame:
@@ -26,37 +21,4 @@ def add_target(listings: pd.DataFrame) -> pd.DataFrame:
     """
     listings = listings.copy()
     listings["alvo"] = listings["adotado_rapido"].map({"Sim": 1, "Nao": 0})
-    return listings
-
-
-def clean(listings: pd.DataFrame) -> pd.DataFrame:
-    """Aplica as regras determinísticas de limpeza aos anúncios.
-
-    O porte é normalizado, e os valores inválidos viram ausentes: idade
-    negativa ou igual ao valor-sentinela, quantidade acima de `MAX_QUANTITY`
-    e taxa de adoção acima de `MAX_ADOPTION_FEE`. Nenhuma linha é descartada,
-    porque os demais atributos continuam úteis.
-
-    Args:
-        listings: anúncios no formato da base.
-
-    Returns:
-        Uma cópia dos anúncios, com as regras aplicadas.
-    """
-    listings = listings.copy()
-    listings["porte"] = listings["porte"].str.capitalize()
-    invalid_age = listings["idade_meses"].eq(AGE_SENTINEL) | listings["idade_meses"].lt(
-        0
-    )
-    invalid_quantity = listings["quantidade"] > MAX_QUANTITY
-    invalid_fee = listings["taxa_adocao"] > MAX_ADOPTION_FEE
-    listings["idade_meses"] = listings["idade_meses"].mask(invalid_age)
-    listings["quantidade"] = listings["quantidade"].mask(invalid_quantity)
-    listings["taxa_adocao"] = listings["taxa_adocao"].mask(invalid_fee)
-    _logger.info(
-        "listings_cleaned",
-        invalid_age=int(invalid_age.sum()),
-        invalid_quantity=int(invalid_quantity.sum()),
-        invalid_fee=int(invalid_fee.sum()),
-    )
     return listings

@@ -18,8 +18,7 @@ from pet_adoption.config import (
     LogisticRegressionSettings,
     get_settings,
 )
-from pet_adoption.data.clean import add_target, clean
-from pet_adoption.features.derive import add_derived_features
+from pet_adoption.data.clean import add_target
 
 # perfis dos testes baseados em propriedades: o padrão, com 100 exemplos, no dia
 # a dia; o "ci", com mais exemplos e sem limite de tempo, na integração contínua
@@ -71,13 +70,13 @@ def make_listings() -> ListingFactory:
 
 @pytest.fixture
 def make_prepared_data(make_listings: ListingFactory) -> ListingFactory:
-    """Fábrica de dados tratados, com o alvo e os atributos derivados.
+    """Fábrica de anúncios preparados, como os grava o comando `prepare`: com o alvo.
 
     Recebe as mesmas mudanças da fábrica de anúncios.
     """
 
     def factory(*changes: dict[str, Any]) -> pd.DataFrame:
-        return add_derived_features(clean(add_target(make_listings(*changes))))
+        return add_target(make_listings(*changes))
 
     return factory
 

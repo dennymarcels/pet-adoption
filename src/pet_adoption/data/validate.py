@@ -1,6 +1,6 @@
 """Validação dos anúncios: quarentena das linhas inválidas e falha rápida."""
 
-__all__ = ["validate_raw", "validate_clean"]
+__all__ = ["validate_raw"]
 
 from pathlib import Path
 
@@ -9,7 +9,7 @@ import pandera.pandas as pa
 import structlog
 
 from pet_adoption.data.domain import MAX_QUARANTINE_FRACTION
-from pet_adoption.data.schemas import CleanListingSchema, RawListingSchema
+from pet_adoption.data.schemas import RawListingSchema
 
 _logger = structlog.get_logger(__name__)
 
@@ -59,18 +59,3 @@ def validate_raw(listings: pd.DataFrame, quarantine_path: Path) -> pd.DataFrame:
             f"acima do limite de {MAX_QUARANTINE_FRACTION:.0%}"
         )
     return listings.drop(index=reasons.index)
-
-
-def validate_clean(listings: pd.DataFrame) -> pd.DataFrame:
-    """Confere o resultado da limpeza, com falha rápida.
-
-    Um valor fora das regras aqui é um defeito do nosso código, e não da
-    fonte: por isso, interrompe o pipeline.
-
-    Args:
-        listings: anúncios depois do alvo e da limpeza.
-
-    Returns:
-        Os mesmos anúncios, validados.
-    """
-    return CleanListingSchema.validate(listings)

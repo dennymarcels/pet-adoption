@@ -30,8 +30,9 @@ from pet_adoption.config import (
     SelectionSettings,
     load_experiment,
 )
-from pet_adoption.features.columns import FEATURES
+from pet_adoption.features.columns import INPUT_COLUMNS
 from pet_adoption.models.evaluate import evaluate_folds
+from pet_adoption.models.persist import TRUSTED_TYPES
 
 _logger = structlog.get_logger(__name__)
 
@@ -42,22 +43,6 @@ _EXAMPLE_ROWS = 3
 # modelo em produção, que só muda pela promoção
 _CHALLENGER = "challenger"
 _CHAMPION = "champion"
-
-# o skops, o formato do MLflow para o scikit-learn, só lê os tipos que conhece;
-# o projeto confia nos que os seus modelos guardam, porque ele mesmo os treina:
-# os tipos de dados do NumPy, as árvores do random forest e do Extra Trees, as
-# do Gradient Boosting por histograma, a busca dos vizinhos do KNN, que monta
-# uma árvore com a distância euclidiana quando há poucos atributos, e a
-# calibração do SVM
-_TRUSTED_TYPES = [
-    "numpy.dtype",
-    "sklearn.tree._tree.Tree",
-    "sklearn.ensemble._hist_gradient_boosting.predictor.TreePredictor",
-    "sklearn.neighbors._kd_tree.KDTree",
-    "sklearn.metrics._dist_metrics.EuclideanDistance64",
-    "sklearn.calibration._CalibratedClassifier",
-    "sklearn.calibration._SigmoidCalibration",
-]
 
 
 def file_md5(path: Path) -> str:
@@ -99,15 +84,15 @@ def log_evaluation(
     """Registra uma avaliação do modelo como uma execução no MLflow.
 
     A execução guarda o experimento do treino (os parâmetros e o arquivo), as
-    métricas, o modelo, com a assinatura e um exemplo de entrada, e o hash dos
-    dados brutos e o do modelo, que a ligam às versões do DVC. O modelo entra
-    no registro como uma versão nova, com o alias `@challenger`.
+    métricas, o modelo, com a assinatura e um exemplo do anúncio bruto, e o
+    hash dos dados brutos e o do modelo, que a ligam às versões do DVC. O
+    modelo entra no registro como uma versão nova, com o alias `@challenger`.
 
     Args:
         settings: o endereço do servidor, o experimento e o modelo do MLflow.
         model: o pipeline treinado.
         metrics: as métricas do conjunto de teste.
-        test_data: os dados de teste, tratados.
+        test_data: os anúncios de teste.
         model_path: caminho do modelo gravado pelo treino, com o experimento
             ao lado, na extensão `.yaml`.
         data_path: caminho dos dados brutos que deram origem ao treino.
@@ -117,13 +102,14 @@ def log_evaluation(
     """
     experiment_path = model_path.with_suffix(".yaml")
     experiment = load_experiment(experiment_path)
-    features = test_data[FEATURES]
-    # a assinatura vem do teste inteiro, para incluir os campos que podem faltar
+    listings = test_data[INPUT_COLUMNS]
+    # a assinatura descreve o anúncio bruto, o contrato de entrada; ela vem do
+    # teste inteiro, para incluir os campos que podem faltar
     with warnings.catch_warnings():
-        # as colunas inteiras são atributos derivados, que nunca faltam: o aviso
+        # a única coluna inteira, a quantidade, é obrigatória no anúncio: o aviso
         # do MLflow sobre inteiros com valores ausentes não se aplica
         warnings.filterwarnings("ignore", message="Hint: Inferred schema contains int")
-        signature = infer_signature(features, model.predict_proba(features))
+        signature = infer_signature(listings, model.predict_proba(listings))
 
     mlflow.set_tracking_uri(settings.tracking_uri)
     mlflow.set_experiment(settings.experiment)
@@ -141,9 +127,9 @@ def log_evaluation(
             model,
             name="model",
             signature=signature,
-            input_example=features.head(_EXAMPLE_ROWS),
+            input_example=listings.head(_EXAMPLE_ROWS),
             pyfunc_predict_fn="predict_proba",
-            skops_trusted_types=_TRUSTED_TYPES,
+            skops_trusted_types=TRUSTED_TYPES,
             registered_model_name=settings.model_name,
         )
     version = str(model_info.registered_model_version)
@@ -213,7 +199,8 @@ def promote(
     Args:
         settings: o endereço do servidor e o nome do modelo no registro.
         selection: a regra de seleção.
-        train_data: dados de treino, tratados, com os atributos e o alvo.
+        train_data: anúncios de treino, com os campos do contrato de entrada e
+            o alvo.
 
     Returns:
         As versões comparadas e a decisão.

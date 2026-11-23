@@ -1,4 +1,4 @@
-"""Schemas dos anúncios: o contrato dos dados brutos e o dos dados tratados."""
+"""Schemas dos anúncios: o contrato dos dados brutos e o da limpeza do modelo."""
 
 __all__ = ["RawListingSchema", "CleanListingSchema"]
 
@@ -65,13 +65,14 @@ class RawListingSchema(pa.DataFrameModel):
 
 
 class CleanListingSchema(pa.DataFrameModel):
-    """O resultado da limpeza: confere as regras aplicadas pelo nosso código."""
+    """A saída da limpeza do modelo: confere as regras aplicadas pelo nosso código.
+
+    Não roda no pipeline: os testes o usam para conferir a saída da limpeza.
+    """
 
     porte: Series[str] = pa.Field(isin=SIZES)
     idade_meses: Series[float] = pa.Field(ge=0, nullable=True)
-    # inteira quando nenhuma quantidade passa do limite; com decimais quando passa
-    quantidade: Series[float] = pa.Field(
-        ge=1, le=MAX_QUANTITY, nullable=True, coerce=True
-    )
+    quantidade: Series[float] = pa.Field(ge=1, le=MAX_QUANTITY, nullable=True)
     taxa_adocao: Series[float] = pa.Field(ge=0, le=MAX_ADOPTION_FEE, nullable=True)
-    alvo: Series[int] = pa.Field(isin=(0, 1))
+    tem_nome: Series[float] = pa.Field(isin=(0, 1))
+    tamanho_descricao: Series[float] = pa.Field(ge=0)

@@ -35,7 +35,9 @@ uv run just train
 uv run pet-adoption predict data/raw/pets_adoption_br.csv artifacts/predictions.csv
 ```
 
-O pipeline, em `dvc.yaml`, tem 3 etapas, cada uma com um comando do pacote: `prepare`, que valida e trata os anúncios brutos e grava os dados tratados, em `data/prepared/listings.csv`, e a quarentena; `train`, que treina o experimento de `configs/experiments/logistic_regression.yaml` com os dados tratados; e `evaluate`, que avalia o modelo no conjunto de teste e registra a avaliação no MLflow. A receita `train` roda o `dvc repro`, que só roda de novo a etapa cujos dados, código ou experimento mudaram, e registra no `dvc.lock` a versão de cada um, o que liga o modelo aos dados que o treinaram. Depois de rodar o pipeline, envie os dados e o modelo ao remoto com `uv run dvc push`.
+O pipeline, em `dvc.yaml`, tem 3 etapas, cada uma com um comando do pacote: `prepare`, que valida os anúncios brutos e grava os válidos, com o alvo, em `data/prepared/listings.csv`, e a quarentena; `train`, que treina o experimento de `configs/experiments/logistic_regression.yaml` com esses anúncios e grava o modelo em `artifacts/model.skops`; e `evaluate`, que avalia o modelo no conjunto de teste e registra a avaliação no MLflow. A receita `train` roda o `dvc repro`, que só roda de novo a etapa cujos dados, código ou experimento mudaram, e registra no `dvc.lock` a versão de cada um, o que liga o modelo aos dados que o treinaram. Depois de rodar o pipeline, envie os dados e o modelo ao remoto com `uv run dvc push`.
+
+O modelo recebe o anúncio bruto, só com os campos que existem na publicação: a limpeza (os valores inválidos, o porte normalizado) e os atributos derivados do nome e da descrição são o primeiro passo dele, e por isso o treino e a predição aplicam as mesmas regras. Ele é gravado com o [skops](https://skops.readthedocs.io/), que só lê os tipos da lista de confiáveis do projeto, em `src/pet_adoption/models/persist.py`.
 
 Cada comando mostra as suas opções com `--help`, e `uv run pet-adoption --version` mostra a versão instalada. Os comandos do dia a dia também estão no `justfile`: `uv run just --list` lista todas as receitas.
 
@@ -43,7 +45,7 @@ O notebook de prova de conceito, em `notebooks/pet_adoption_poc.ipynb`, usa as f
 
 ## Testes
 
-A suíte fica em `tests/`: testes de unidade em `tests/unit/`, de integração e de ponta a ponta em `tests/integration/`, os testes do modelo treinado em `tests/model/` e o teste de regressão, que compara o pipeline com as saídas do notebook, em `tests/characterization/`. Rode tudo, com a medição da cobertura, com `uv run just test`; a suíte falha se a cobertura do pacote ficar abaixo do limite. No dia a dia, `uv run just test-fast` roda só os testes rápidos, sem a cobertura; um hook do pre-commit os roda antes de cada push. Os testes do modelo rodam depois do treino, sobre o candidato do registro e os dados tratados, com o servidor do MLflow ligado: `uv run just train`, que roda o pipeline, e, em seguida, `uv run just test-model`, que a receita `promote` também roda.
+A suíte fica em `tests/`: testes de unidade em `tests/unit/`, de integração e de ponta a ponta em `tests/integration/`, os testes do modelo treinado em `tests/model/` e o teste de regressão, que compara o pipeline com as saídas do notebook, em `tests/characterization/`. Rode tudo, com a medição da cobertura, com `uv run just test`; a suíte falha se a cobertura do pacote ficar abaixo do limite. No dia a dia, `uv run just test-fast` roda só os testes rápidos, sem a cobertura; um hook do pre-commit os roda antes de cada push. Os testes do modelo rodam depois do treino, sobre o candidato do registro e os anúncios preparados, com o servidor do MLflow ligado: `uv run just train`, que roda o pipeline, e, em seguida, `uv run just test-model`, que a receita `promote` também roda.
 
 ## Configuração
 
@@ -93,7 +95,7 @@ A busca fica em `configs/tuning.yaml`: os algoritmos candidatos, o número de te
 
 ## Validação dos dados
 
-Na preparação dos dados, os anúncios são validados por schemas do Pandera, em `src/pet_adoption/data/schemas.py`. Um problema estrutural, como uma coluna que falta, interrompe o comando `prepare`. As linhas com problemas pontuais, como uma espécie desconhecida ou uma identificação repetida, vão para a quarentena, em `data/quarantine/listings.csv`, com o motivo na coluna `motivo`, e o comando segue com as válidas; se a quarentena passar de 5% dos anúncios, o comando falha. A quarentena é uma saída do pipeline, versionada pelo DVC com os dados tratados.
+Na preparação dos dados, os anúncios são validados por schemas do Pandera, em `src/pet_adoption/data/schemas.py`. Um problema estrutural, como uma coluna que falta, interrompe o comando `prepare`. As linhas com problemas pontuais, como uma espécie desconhecida ou uma identificação repetida, vão para a quarentena, em `data/quarantine/listings.csv`, com o motivo na coluna `motivo`, e o comando segue com as válidas; se a quarentena passar de 5% dos anúncios, o comando falha. A quarentena é uma saída do pipeline, versionada pelo DVC com os anúncios preparados. Os erros que a limpeza do modelo trata, como a idade igual a 999, passam pela validação; o schema da saída da limpeza confere, nos testes, as regras que o modelo aplica.
 
 ## Registros
 

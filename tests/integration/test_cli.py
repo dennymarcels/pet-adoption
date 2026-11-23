@@ -16,7 +16,7 @@ from pet_adoption import __version__
 from pet_adoption.cli import app
 from pet_adoption.config import ExperimentSettings, load_experiment
 from pet_adoption.data.extract import load_listings
-from pet_adoption.features.columns import FEATURES
+from pet_adoption.features.columns import INPUT_COLUMNS
 from pet_adoption.models.persist import load_model
 from pet_adoption.models.registry import Promotion, file_md5
 
@@ -25,7 +25,7 @@ pytestmark = pytest.mark.integration
 
 @pytest.fixture(autouse=True)
 def output_paths(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Grava os dados tratados e a quarentena numa pasta temporária."""
+    """Grava os anúncios preparados e a quarentena numa pasta temporária."""
     monkeypatch.setenv("PET_ADOPTION_PATHS__PREPARED", str(tmp_path / "prepared.csv"))
     monkeypatch.setenv(
         "PET_ADOPTION_PATHS__QUARANTINE", str(tmp_path / "quarantine.csv")
@@ -34,7 +34,7 @@ def output_paths(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 @pytest.fixture
 def data_path(make_listings: ListingFactory, tmp_path: Path) -> Path:
-    """Os dados tratados de 50 anúncios, 40 adotados rápido: o bastante para treinar.
+    """Os anúncios preparados, 50, 40 adotados rápido: o bastante para treinar.
 
     Os anúncios passam pelo comando `prepare`, como no pipeline.
     """
@@ -57,7 +57,9 @@ def test_prepare_saves_the_prepared_data_and_the_quarantine(
     assert result.exit_code == 0
     prepared = pd.read_csv(tmp_path / "prepared.csv")
     assert len(prepared) == 29
-    assert {"alvo", "tem_nome", "tamanho_descricao"} <= set(prepared.columns)
+    # os anúncios saem brutos, com o alvo: a limpeza é do modelo
+    assert "alvo" in prepared.columns
+    assert not {"tem_nome", "tamanho_descricao"} & set(prepared.columns)
     quarantine = pd.read_csv(tmp_path / "quarantine.csv")
     assert quarantine["tipo"].tolist() == ["Papagaio"]
 
@@ -69,7 +71,7 @@ def test_train_and_evaluate_do_not_write_the_quarantine(
 ) -> None:
     (tmp_path / "quarantine.csv").unlink()
     options = ["--data-path", str(data_path)]
-    model_options = ["--model-path", str(tmp_path / "model.joblib")]
+    model_options = ["--model-path", str(tmp_path / "model.skops")]
     raw_options = ["--raw-data-path", str(data_path)]
 
     train = CliRunner().invoke(app, ["train", *options, *model_options])
@@ -86,7 +88,7 @@ def test_train_and_evaluate_do_not_write_the_quarantine(
 def test_train_saves_a_model_that_evaluate_uses_and_logs(
     data_path: Path, mlflow_uri: str, tmp_path: Path
 ) -> None:
-    model_path = tmp_path / "model.joblib"
+    model_path = tmp_path / "model.skops"
     options = ["--data-path", str(data_path), "--model-path", str(model_path)]
 
     train = CliRunner().invoke(app, ["train", *options])
@@ -107,7 +109,7 @@ def test_train_saves_a_model_that_evaluate_uses_and_logs(
 
 
 def test_train_uses_the_chosen_experiment(data_path: Path, tmp_path: Path) -> None:
-    model_path = tmp_path / "model.joblib"
+    model_path = tmp_path / "model.skops"
 
     result = CliRunner().invoke(
         app,
@@ -130,7 +132,7 @@ def test_train_uses_the_chosen_experiment(data_path: Path, tmp_path: Path) -> No
 def test_train_saves_the_experiment_and_repeats_from_it(
     data_path: Path, tmp_path: Path
 ) -> None:
-    first_path, second_path = tmp_path / "first.joblib", tmp_path / "second.joblib"
+    first_path, second_path = tmp_path / "first.skops", tmp_path / "second.skops"
     options = ["--data-path", str(data_path)]
     experiment_path = str(EXPERIMENTS / "random_forest.yaml")
 
@@ -149,7 +151,7 @@ def test_train_saves_the_experiment_and_repeats_from_it(
     assert second.exit_code == 0
     record = load_experiment(first_path.with_suffix(".yaml"))
     assert record.model.model_dump()["n_estimators"] == 50
-    data = load_listings(data_path)[FEATURES]
+    data = load_listings(data_path)[INPUT_COLUMNS]
     first_model, second_model = load_model(first_path), load_model(second_path)
     assert (first_model.predict_proba(data) == second_model.predict_proba(data)).all()
 
@@ -159,7 +161,7 @@ def test_promote_promotes_the_first_challenger(
     data_path: Path, mlflow_uri: str, tmp_path: Path
 ) -> None:
     options = ["--data-path", str(data_path)]
-    model_options = ["--model-path", str(tmp_path / "model.joblib")]
+    model_options = ["--model-path", str(tmp_path / "model.skops")]
     CliRunner().invoke(app, ["train", *options, *model_options])
     CliRunner().invoke(
         app,
@@ -218,7 +220,7 @@ def test_tune_saves_the_best_experiment_where_asked(
     assert tuning.output == output_path
 
 
-def test_predict_writes_the_model_probabilities(
+def test_predict_writes_the_model_probabilities_of_raw_listings(
     mocker: MockerFixture, make_listings: ListingFactory, tmp_path: Path
 ) -> None:
     model = mocker.Mock()
@@ -229,11 +231,11 @@ def test_predict_writes_the_model_probabilities(
 
     result = CliRunner().invoke(
         app,
-        ["predict", str(input_path), str(output_path), "--model-path", "model.joblib"],
+        ["predict", str(input_path), str(output_path), "--model-path", "model.skops"],
     )
 
     assert result.exit_code == 0
-    load_model_mock.assert_called_once_with(Path("model.joblib"))
+    load_model_mock.assert_called_once_with(Path("model.skops"))
     predictions = pd.read_csv(output_path)
     assert predictions["id_pet"].tolist() == ["P00001", "P00002"]
     assert predictions["proba"].tolist() == [0.7, 0.1]

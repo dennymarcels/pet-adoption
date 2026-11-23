@@ -8,24 +8,24 @@ vars:
     experiment_path: configs/experiments/logistic_regression.yaml
 
 stages:
-  # os anúncios brutos → os dados tratados e a quarentena
+  # os anúncios brutos → os anúncios válidos, com o alvo, e a quarentena
   prepare:
     cmd: pet-adoption prepare --data-path ${raw_path}
     deps:
       - ${raw_path}
       - src/pet_adoption/data
-      - src/pet_adoption/features
       - src/pet_adoption/cli.py
     outs:
       - ${prepared_path}
       - data/quarantine/listings.csv
 
-  # os dados tratados e o experimento → o modelo e o registro do experimento
+  # os anúncios válidos e o experimento → o modelo, com a limpeza, e o registro do experimento
   train:
     cmd: pet-adoption train --data-path ${prepared_path} --experiment-path ${experiment_path}
     deps:
       - ${prepared_path}
       - src/pet_adoption/data/split.py
+      - src/pet_adoption/data/domain.py
       - src/pet_adoption/features
       - src/pet_adoption/models/train.py
       - src/pet_adoption/models/persist.py
@@ -35,16 +35,16 @@ stages:
     params:
       - ${experiment_path}:
     outs:
-      - artifacts/model.joblib
+      - artifacts/model.skops
       - artifacts/model.yaml
 
-  # o modelo e os dados tratados → uma execução no MLflow, sem saídas no DVC
+  # o modelo e os anúncios válidos → uma execução no MLflow, sem saídas no DVC
   evaluate:
     cmd: pet-adoption evaluate --data-path ${prepared_path} --raw-data-path ${raw_path}
     deps:
       - ${raw_path}
       - ${prepared_path}
-      - artifacts/model.joblib
+      - artifacts/model.skops
       - artifacts/model.yaml
       - src/pet_adoption/data/split.py
       - src/pet_adoption/features/columns.py

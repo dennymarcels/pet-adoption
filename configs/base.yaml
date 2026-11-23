@@ -3,8 +3,8 @@
 # (prefixo PET_ADOPTION_, grupos separados por __) ou pela linha de comando.
 paths:
   data: data/raw/pets_adoption_br.csv
-  prepared: data/prepared/listings.csv  # dados tratados, prontos para o treino
-  model: artifacts/model.joblib
+  prepared: data/prepared/listings.csv  # anúncios válidos, com o alvo, prontos para o treino
+  model: artifacts/model.skops
   quarantine: data/quarantine/listings.csv  # linhas recusadas pela validação
   experiment: configs/experiments/logistic_regression.yaml  # o experimento do treino
 logging:

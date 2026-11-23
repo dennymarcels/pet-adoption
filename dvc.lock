@@ -9,23 +9,18 @@ stages:
       size: 358680
     - path: src/pet_adoption/cli.py
       hash: md5
-      md5: 4ffd7c63728f7d42ffcef03f048196a0
-      size: 9839
+      md5: c91f2e623bc8a129c290034f8f0375a4
+      size: 9837
     - path: src/pet_adoption/data
       hash: md5
-      md5: 8bf575a84763325783bb8f499d5ccb66.dir
-      size: 9938
+      md5: 677d645f3f5d1a4df5dae85e934264ed.dir
+      size: 8082
       nfiles: 7
-    - path: src/pet_adoption/features
-      hash: md5
-      md5: 03c15d40ab432e56d0eb0e191f83c4e0.dir
-      size: 1334
-      nfiles: 3
     outs:
     - path: data/prepared/listings.csv
       hash: md5
-      md5: 076982fd6142673277404bfb0215354d
-      size: 384476
+      md5: c25912dee4540da9eb81471fb6824edf
+      size: 364685
     - path: data/quarantine/listings.csv
       hash: md5
       md5: 47d5a65b53797eed05c1a8c561f28849
@@ -36,33 +31,37 @@ stages:
     deps:
     - path: data/prepared/listings.csv
       hash: md5
-      md5: 076982fd6142673277404bfb0215354d
-      size: 384476
+      md5: c25912dee4540da9eb81471fb6824edf
+      size: 364685
     - path: src/pet_adoption/cli.py
       hash: md5
-      md5: 4ffd7c63728f7d42ffcef03f048196a0
-      size: 9839
+      md5: c91f2e623bc8a129c290034f8f0375a4
+      size: 9837
     - path: src/pet_adoption/config.py
       hash: md5
       md5: 88233c888a7ffd90f0ef8e874bf81295
       size: 10878
+    - path: src/pet_adoption/data/domain.py
+      hash: md5
+      md5: f16cd06903dda6f6e7819ef7eadda801
+      size: 795
     - path: src/pet_adoption/data/split.py
       hash: md5
-      md5: 7a78b133e8dca8696db2fbf520275e97
-      size: 901
+      md5: cb4d797d3c69fa7535b9e67dd4fdd36f
+      size: 891
     - path: src/pet_adoption/features
       hash: md5
-      md5: 03c15d40ab432e56d0eb0e191f83c4e0.dir
-      size: 1334
+      md5: 5f5a7306ee1b7bd3aa839739e82d9484.dir
+      size: 7743
       nfiles: 3
     - path: src/pet_adoption/models/persist.py
       hash: md5
-      md5: d2a061bd43810c905010613d2b2fc992
-      size: 1553
+      md5: cdbb955f5fd01013a8c3682f29cfdc14
+      size: 2811
     - path: src/pet_adoption/models/train.py
       hash: md5
-      md5: 4e35e19ad6c713ee3b624b35a849c78d
-      size: 4638
+      md5: 1dd265abb3acbb61a39faaaedbed3a65
+      size: 6413
     params:
       configs/experiments/logistic_regression.yaml:
         model:
@@ -71,10 +70,10 @@ stages:
           max_iter: 2000
         seed: 42
     outs:
-    - path: artifacts/model.joblib
+    - path: artifacts/model.skops
       hash: md5
-      md5: 1b5962e5b7fb52b6eb7a35d4eb3fdd87
-      size: 7578
+      md5: 1f6b38fa25e6a745a4db17e0acb9a82c
+      size: 431089
     - path: artifacts/model.yaml
       hash: md5
       md5: 26c84fd66d951fcba4ec11ccd7a9fb9e
@@ -83,47 +82,47 @@ stages:
     cmd: pet-adoption evaluate --data-path data/prepared/listings.csv 
       --raw-data-path data/raw/pets_adoption_br.csv
     deps:
-    - path: artifacts/model.joblib
+    - path: artifacts/model.skops
       hash: md5
-      md5: 1b5962e5b7fb52b6eb7a35d4eb3fdd87
-      size: 7578
+      md5: 1f6b38fa25e6a745a4db17e0acb9a82c
+      size: 431089
     - path: artifacts/model.yaml
       hash: md5
       md5: 26c84fd66d951fcba4ec11ccd7a9fb9e
       size: 70
     - path: data/prepared/listings.csv
       hash: md5
-      md5: 076982fd6142673277404bfb0215354d
-      size: 384476
+      md5: c25912dee4540da9eb81471fb6824edf
+      size: 364685
     - path: data/raw/pets_adoption_br.csv
       hash: md5
       md5: cf1a4da7554902c7cd03bd8e9b665eae
       size: 358680
     - path: src/pet_adoption/cli.py
       hash: md5
-      md5: 4ffd7c63728f7d42ffcef03f048196a0
-      size: 9839
+      md5: c91f2e623bc8a129c290034f8f0375a4
+      size: 9837
     - path: src/pet_adoption/config.py
       hash: md5
       md5: 88233c888a7ffd90f0ef8e874bf81295
       size: 10878
     - path: src/pet_adoption/data/split.py
       hash: md5
-      md5: 7a78b133e8dca8696db2fbf520275e97
-      size: 901
+      md5: cb4d797d3c69fa7535b9e67dd4fdd36f
+      size: 891
     - path: src/pet_adoption/features/columns.py
       hash: md5
-      md5: 2bc1f10b36758ab373b8d7cc1f1d6210
-      size: 562
+      md5: 53ed9138d20036df0fe1e22ed2a85406
+      size: 1057
     - path: src/pet_adoption/models/evaluate.py
       hash: md5
-      md5: bdad82510bf5bc05ca33fb84320b7c53
-      size: 2371
+      md5: 05a1b91655915926ebfb6c02cfa9a145
+      size: 2414
     - path: src/pet_adoption/models/persist.py
       hash: md5
-      md5: d2a061bd43810c905010613d2b2fc992
-      size: 1553
+      md5: cdbb955f5fd01013a8c3682f29cfdc14
+      size: 2811
     - path: src/pet_adoption/models/registry.py
       hash: md5
-      md5: 16695e97965438fe8171a66eae9a380f
-      size: 10267
+      md5: 239448a9ec23cfba2b16e3b78612de5c
+      size: 9666

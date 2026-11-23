@@ -126,7 +126,8 @@ def tune(
         settings: o endereço do servidor e o experimento das buscas no MLflow.
         tuning: os algoritmos, as tentativas, a semente e o estudo.
         selection: a métrica, as dobras e a semente das dobras.
-        train_data: dados de treino, tratados, com os atributos e o alvo.
+        train_data: anúncios de treino, com os campos do contrato de entrada e
+            o alvo.
 
     Returns:
         O melhor experimento do estudo, já gravado em `tuning.output`.

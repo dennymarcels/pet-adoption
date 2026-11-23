@@ -8,7 +8,6 @@ license-files = ["LICENSE"]
 authors = [{ name = "Equipe pet-adoption", email = "pet-adoption@example.com" }]
 requires-python = ">=3.12"
 dependencies = [
-    "joblib>=1.6.0",
     "mlflow>=3.17.1",
     "numpy>=2.5.3",
     "optuna>=5.0.0",
@@ -17,6 +16,7 @@ dependencies = [
     "pydantic-settings[yaml]>=2.16.0",
     "pyyaml>=6.0.3",
     "scikit-learn>=1.9.1",
+    "skops>=0.16.0",
     "structlog>=26.1.0",
     "typer>=0.27.3",
 ]
@@ -72,8 +72,15 @@ strict = true
 
 [[tool.mypy.overrides]]
 # bibliotecas sem anotações de tipo nem stubs
-module = ["sklearn.*", "joblib.*"]
+module = ["sklearn.*", "skops.*"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# os transformadores herdam das classes do scikit-learn, que não têm tipos, e
+# os testes deles usam o decorador das conferências oficiais, também sem tipos
+module = ["pet_adoption.features.transformers", "test_transformers"]
+disallow_subclassing_any = false
+disallow_untyped_decorators = false
 
 [tool.ruff.lint]
 select = [

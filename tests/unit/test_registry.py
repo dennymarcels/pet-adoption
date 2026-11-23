@@ -17,7 +17,7 @@ from pet_adoption.config import (
     get_settings,
     load_experiment,
 )
-from pet_adoption.features.columns import FEATURES
+from pet_adoption.features.columns import INPUT_COLUMNS
 from pet_adoption.models.persist import save_experiment, save_model
 from pet_adoption.models.registry import (
     Promotion,
@@ -53,7 +53,7 @@ def test_log_evaluation_records_the_run_and_the_model(
         *[{"adotado_rapido": "Sim"}] * 4, *[{"adotado_rapido": "Nao"}] * 4
     )
     model = train(data, experiment)
-    model_path, data_path = tmp_path / "model.joblib", tmp_path / "raw.csv"
+    model_path, data_path = tmp_path / "model.skops", tmp_path / "raw.csv"
     save_model(model, model_path)
     save_experiment(experiment, model_path.with_suffix(".yaml"))
     data_path.write_text("id_pet\nP00001\n")
@@ -82,8 +82,8 @@ def test_log_evaluation_records_the_run_and_the_model(
     assert [artifact.path for artifact in artifacts] == ["model.yaml"]
     logged_model = mlflow.sklearn.load_model(f"runs:/{run_id}/model")
     assert (
-        logged_model.predict_proba(data[FEATURES])
-        == model.predict_proba(data[FEATURES])
+        logged_model.predict_proba(data[INPUT_COLUMNS])
+        == model.predict_proba(data[INPUT_COLUMNS])
     ).all()
 
 
@@ -107,7 +107,7 @@ def test_log_evaluation_records_the_model_of_each_experiment(
     )
     experiment = load_experiment(path)
     model = train(data, experiment)
-    model_path, data_path = tmp_path / "model.joblib", tmp_path / "raw.csv"
+    model_path, data_path = tmp_path / "model.skops", tmp_path / "raw.csv"
     save_model(model, model_path)
     save_experiment(experiment, model_path.with_suffix(".yaml"))
     data_path.write_text("id_pet\nP00001\n")
@@ -123,8 +123,8 @@ def test_log_evaluation_records_the_model_of_each_experiment(
 
     logged_model = mlflow.sklearn.load_model(f"runs:/{run_id}/model")
     assert (
-        logged_model.predict_proba(data[FEATURES])
-        == model.predict_proba(data[FEATURES])
+        logged_model.predict_proba(data[INPUT_COLUMNS])
+        == model.predict_proba(data[INPUT_COLUMNS])
     ).all()
 
 
@@ -157,7 +157,7 @@ def register_version(
 
     def register(experiment: ExperimentSettings) -> None:
         model = train(separable_data, experiment)
-        model_path = tmp_path / experiment.model.name / "model.joblib"
+        model_path = tmp_path / experiment.model.name / "model.skops"
         save_model(model, model_path)
         save_experiment(experiment, model_path.with_suffix(".yaml"))
         log_evaluation(

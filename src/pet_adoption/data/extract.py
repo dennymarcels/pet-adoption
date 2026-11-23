@@ -11,11 +11,11 @@ _logger = structlog.get_logger(__name__)
 
 
 def load_listings(path: Path) -> pd.DataFrame:
-    """Lê os anúncios de um arquivo CSV, brutos ou tratados.
+    """Lê os anúncios de um arquivo CSV, brutos ou preparados.
 
     Args:
         path: caminho do arquivo: a base, no formato de `pets_adoption_br.csv`,
-            ou os dados tratados pelo comando `prepare`.
+            ou os anúncios preparados pelo comando `prepare`.
 
     Returns:
         Os anúncios, com as colunas do arquivo.

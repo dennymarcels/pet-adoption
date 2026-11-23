@@ -12,9 +12,8 @@ from pet_adoption.config import get_settings
 from pet_adoption.data.domain import SIZES, SPECIES
 from pet_adoption.data.extract import load_listings
 from pet_adoption.data.split import split
-from pet_adoption.features.columns import FEATURES, TARGET
+from pet_adoption.features.columns import INPUT_COLUMNS, TARGET
 from pet_adoption.models.evaluate import evaluate
-from pet_adoption.models.predict import predict_proba
 
 pytestmark = pytest.mark.model
 
@@ -46,7 +45,7 @@ def model() -> Pipeline:
 
 @pytest.fixture(scope="module")
 def datasets() -> Datasets:
-    """O treino e o teste dos dados tratados pelo pipeline, com a mesma separação."""
+    """O treino e o teste dos anúncios preparados pelo pipeline, na mesma separação."""
     return split(load_listings(get_settings().paths.prepared))
 
 
@@ -55,7 +54,7 @@ def baseline(datasets: Datasets) -> DummyClassifier:
     """A referência: um modelo que prevê sempre a classe mais frequente."""
     train_data, _ = datasets
     return DummyClassifier(strategy="most_frequent").fit(
-        train_data[FEATURES], train_data[TARGET]
+        train_data[INPUT_COLUMNS], train_data[TARGET]
     )
 
 
@@ -81,7 +80,9 @@ def test_model_beats_baseline_in_each_segment(
     value: str,
 ) -> None:
     _, test_data = datasets
-    segment = test_data[test_data[column] == value]
+    # o segmento como o modelo o vê: depois da limpeza, com o porte normalizado
+    cleaned = model.named_steps["cleaning"].transform(test_data)
+    segment = test_data[cleaned[column] == value]
     gain = evaluate(model, segment)["roc_auc"] - evaluate(baseline, segment)["roc_auc"]
     assert gain >= MIN_AUC_GAIN
 
@@ -90,7 +91,7 @@ def test_small_size_is_not_less_likely_than_large(
     model: Pipeline, make_listings: ListingFactory
 ) -> None:
     listings = make_listings({"porte": "Pequeno"}, {"porte": "Grande"})
-    small, large = predict_proba(model, listings)
+    small, large = model.predict_proba(listings)[:, 1]
     assert small >= large
 
 
@@ -98,5 +99,5 @@ def test_name_does_not_change_the_prediction(
     model: Pipeline, make_listings: ListingFactory
 ) -> None:
     listings = make_listings({"nome": "Rex"}, {"nome": "Bob"})
-    rex, bob = predict_proba(model, listings)
+    rex, bob = model.predict_proba(listings)[:, 1]
     assert rex == bob

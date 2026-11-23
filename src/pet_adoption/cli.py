@@ -32,15 +32,13 @@ from pet_adoption.config import (
     get_settings,
     load_experiment,
 )
-from pet_adoption.data.clean import add_target, clean
+from pet_adoption.data.clean import add_target
 from pet_adoption.data.extract import load_listings
 from pet_adoption.data.split import split
-from pet_adoption.data.validate import validate_clean, validate_raw
-from pet_adoption.features.derive import add_derived_features
+from pet_adoption.data.validate import validate_raw
 from pet_adoption.logs import configure_logging
 from pet_adoption.models.evaluate import evaluate as evaluate_model
 from pet_adoption.models.persist import load_model, save_experiment, save_model
-from pet_adoption.models.predict import predict_proba
 from pet_adoption.models.registry import Promotion, log_evaluation
 from pet_adoption.models.registry import promote as promote_model
 from pet_adoption.models.train import train as train_model
@@ -88,17 +86,19 @@ def start(command: str) -> Settings:
 
 
 def prepare_data(data_path: Path, quarantine_path: Path) -> pd.DataFrame:
-    """Lê e valida os anúncios e aplica o alvo, a limpeza e os atributos derivados.
+    """Lê e valida os anúncios e cria o alvo.
+
+    A limpeza e os atributos derivados ficam no modelo: os anúncios saem
+    brutos, como a predição os recebe.
 
     Args:
         data_path: caminho do CSV dos anúncios.
         quarantine_path: caminho do CSV da quarentena, com as linhas inválidas.
 
     Returns:
-        Os anúncios válidos e tratados, prontos para a separação em treino e teste.
+        Os anúncios válidos, com o alvo, prontos para a separação em treino e teste.
     """
-    listings = validate_raw(load_listings(data_path), quarantine_path)
-    return add_derived_features(validate_clean(clean(add_target(listings))))
+    return add_target(validate_raw(load_listings(data_path), quarantine_path))
 
 
 def parse_overrides(overrides: list[str]) -> dict[str, Any]:
@@ -137,10 +137,10 @@ def parse_overrides(overrides: list[str]) -> dict[str, Any]:
 
 @app.command()
 def prepare(data_path: Path | None = None) -> None:
-    """Prepara os anúncios brutos e grava os dados tratados e a quarentena.
+    """Valida os anúncios brutos e grava os válidos, com o alvo, e a quarentena.
 
-    Sem a opção, o caminho dos anúncios brutos vem da configuração. Os dados
-    tratados vão para `paths.prepared`, e as linhas inválidas, para
+    Sem a opção, o caminho dos anúncios brutos vem da configuração. Os anúncios
+    válidos vão para `paths.prepared`, e as linhas inválidas, para
     `paths.quarantine`.
     """
     paths = start("prepare").paths
@@ -168,8 +168,8 @@ def train(
 ) -> None:
     """Treina o modelo do experimento e o salva, com o experimento usado ao lado.
 
-    Lê os dados tratados pelo comando `prepare`. Sem as opções, os caminhos
-    vêm da configuração. O experimento usado, já com as sobrescritas, é
+    Lê os anúncios preparados pelo comando `prepare`. Sem as opções, os
+    caminhos vêm da configuração. O experimento usado, já com as sobrescritas, é
     gravado com o nome do modelo e a extensão `.yaml`.
     """
     paths = start("train").paths
@@ -190,8 +190,8 @@ def evaluate(
 ) -> None:
     """Avalia o modelo salvo no conjunto de teste e registra a avaliação no MLflow.
 
-    Lê os dados tratados pelo comando `prepare`. Sem as opções, os caminhos
-    vêm da configuração; os dados brutos só entram no registro, pelo hash. As
+    Lê os anúncios preparados pelo comando `prepare`. Sem as opções, os
+    caminhos vêm da configuração; os dados brutos só entram no registro, pelo hash. As
     métricas são o resultado do comando, e por isso saem na saída padrão, e
     não nos registros.
     """
@@ -218,7 +218,7 @@ def promote(data_path: Path | None = None) -> None:
     """Promove o candidato do registro a `@champion`, se ele vencer a regra de seleção.
 
     Compara o candidato (`@challenger`) com o campeão pela validação cruzada
-    nos dados de treino; sem a opção, o caminho dos dados tratados vem da
+    nos dados de treino; sem a opção, o caminho dos anúncios preparados vem da
     configuração. Rode depois dos testes do modelo: `just promote` roda os 2.
     """
     settings = start("promote")
@@ -252,7 +252,7 @@ def tune(
     """Busca o algoritmo e os hiperparâmetros e grava o melhor experimento.
 
     A busca usa só os dados de treino, pela validação cruzada da regra de
-    seleção; sem a opção, o caminho dos dados tratados vem da configuração. O
+    seleção; sem a opção, o caminho dos anúncios preparados vem da configuração. O
     melhor experimento vai para o arquivo de `configs/tuning.yaml`, ou para o
     da opção `--output-path`, e é treinável pelo pipeline.
     """
@@ -269,14 +269,15 @@ def tune(
 def predict(
     input_path: Path, output_path: Path, model_path: Path | None = None
 ) -> None:
-    """Calcula a probabilidade de adoção rápida de cada anúncio de um CSV.
+    """Calcula a probabilidade de adoção rápida de cada anúncio bruto de um CSV.
 
+    O modelo recebe os anúncios como estão: a limpeza é o primeiro passo dele.
     Sem a opção, o caminho do modelo vem da configuração.
     """
     paths = start("predict").paths
     listings = load_listings(input_path)
     model = load_model(model_path or paths.model)
-    probabilities = predict_proba(model, listings)
+    probabilities = model.predict_proba(listings)[:, 1]
     pd.DataFrame({"id_pet": listings["id_pet"], "proba": probabilities}).to_csv(
         output_path, index=False
     )

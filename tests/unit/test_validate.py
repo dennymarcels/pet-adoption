@@ -9,7 +9,7 @@ import pytest
 from conftest import ListingFactory
 from structlog.testing import capture_logs
 
-from pet_adoption.data.validate import validate_clean, validate_raw
+from pet_adoption.data.validate import validate_raw
 
 
 @pytest.mark.parametrize(
@@ -106,36 +106,3 @@ def test_validation_logs_the_counts(
             "quarantine_path": str(quarantine_path),
         }
     ]
-
-
-# um anúncio já tratado e válido, com só as colunas que o schema confere
-CLEAN_LISTING: dict[str, Any] = {
-    "porte": "Medio",
-    "idade_meses": 24.0,
-    "quantidade": 1.0,
-    "taxa_adocao": 50.0,
-    "alvo": 1,
-}
-
-
-def test_clean_listing_passes() -> None:
-    listings = pd.DataFrame([CLEAN_LISTING])
-    pd.testing.assert_frame_equal(validate_clean(listings), listings)
-
-
-@pytest.mark.parametrize(
-    "change",
-    [
-        pytest.param({"porte": "MEDIO"}, id="porte"),
-        pytest.param({"idade_meses": -1.0}, id="idade"),
-        pytest.param({"quantidade": 11.0}, id="quantidade"),
-        pytest.param({"taxa_adocao": 1001.0}, id="taxa"),
-        pytest.param({"alvo": 2}, id="alvo"),
-    ],
-)
-def test_clean_schema_rejects_what_the_cleaning_should_have_fixed(
-    change: dict[str, Any],
-) -> None:
-    listings = pd.DataFrame([CLEAN_LISTING | change])
-    with pytest.raises(pa.errors.SchemaError):
-        validate_clean(listings)

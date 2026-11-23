@@ -16,7 +16,7 @@ def split(data: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Separa os dados em treino e teste, mantendo a proporção do alvo.
 
     Args:
-        data: anúncios tratados, com a coluna `alvo`.
+        data: anúncios com a coluna `alvo`.
 
     Returns:
         Os dados de treino e os de teste, nessa ordem.
