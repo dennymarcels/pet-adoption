@@ -1,6 +1,6 @@
 [project]
 name = "pet-adoption"
-version = "0.13.0"
+version = "0.14.0"
 description = "Previsão de adoção rápida de pets a partir dos dados do anúncio."
 readme = "README.md"
 license = "MIT"

@@ -6,6 +6,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 <!-- versões -->
 
+## [0.14.0](../../compare/v0.13.0...v0.14.0) - 2026-11-23
+
+### Adicionado
+
+- Leva a limpeza e os atributos para dentro do modelo.
+
 ## [0.13.0](../../compare/v0.12.0...v0.13.0) - 2026-11-22
 
 ### Adicionado
