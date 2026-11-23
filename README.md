@@ -28,16 +28,26 @@ O pipeline registra cada avaliação no servidor do MLflow: inicie-o num termina
 uv run just mlflow
 ```
 
-Em outro terminal, prepare os dados, treine e avalie o modelo pelo pipeline do DVC e calcule as probabilidades de adoção rápida dos anúncios de um CSV:
+Em outro terminal, prepare os dados, treine e avalie o modelo pelo pipeline do DVC, promova-o (seção "Rastreamento") e calcule as probabilidades de adoção rápida dos anúncios de um CSV com o modelo em produção:
 
 ```bash
 uv run just train
+uv run just promote
 uv run pet-adoption predict data/raw/pets_adoption_br.csv artifacts/predictions.csv
 ```
 
 O pipeline, em `dvc.yaml`, tem 3 etapas, cada uma com um comando do pacote: `prepare`, que valida os anúncios brutos e grava os válidos, com o alvo, em `data/prepared/listings.csv`, e a quarentena; `train`, que treina o experimento de `configs/experiments/logistic_regression.yaml` com esses anúncios e grava o modelo em `artifacts/model.skops`; e `evaluate`, que avalia o modelo no conjunto de teste e registra a avaliação no MLflow. A receita `train` roda o `dvc repro`, que só roda de novo a etapa cujos dados, código ou experimento mudaram, e registra no `dvc.lock` a versão de cada um, o que liga o modelo aos dados que o treinaram. Depois de rodar o pipeline, envie os dados e o modelo ao remoto com `uv run dvc push`.
 
 O modelo recebe o anúncio bruto, só com os campos que existem na publicação: a limpeza (os valores inválidos, o porte normalizado) e os atributos derivados do nome e da descrição são o primeiro passo dele, e por isso o treino e a predição aplicam as mesmas regras. Ele é gravado com o [skops](https://skops.readthedocs.io/), que só lê os tipos da lista de confiáveis do projeto, em `src/pet_adoption/models/persist.py`.
+
+O comando `predict` usa o modelo em produção, o `@champion` do registro do MLflow, e nunca um arquivo local: o arquivo do modelo é baixado, o hash dele é conferido com o gravado na versão, e só então ele é lido. O mesmo carregamento está disponível para outros programas Python, pela interface do pacote:
+
+```python
+from pet_adoption import load_inference_model
+
+model = load_inference_model("http://127.0.0.1:5000", "pet-adoption")
+probabilities = model.predict_proba(listings)  # um DataFrame de anúncios brutos
+```
 
 Cada comando mostra as suas opções com `--help`, e `uv run pet-adoption --version` mostra a versão instalada. Os comandos do dia a dia também estão no `justfile`: `uv run just --list` lista todas as receitas.
 
@@ -71,7 +81,7 @@ Os dados ficam fora do Git, versionados pelo [DVC](https://dvc.org/): o Git guar
 
 ## Rastreamento
 
-As avaliações ficam no [MLflow](https://mlflow.org/), num servidor local iniciado por `uv run just mlflow`, que guarda as execuções no banco `mlflow.db` e os artefatos na pasta `mlartifacts/`, na raiz do repositório e fora do Git. A interface fica em http://127.0.0.1:5000: cada execução do experimento `pet-adoption` tem o experimento do treino, as métricas do conjunto de teste, o modelo e as tags `data_md5` e `model_md5`, o hash dos dados brutos e o do modelo, iguais aos do DVC. O endereço do servidor, o nome do experimento e o do modelo ficam no grupo `mlflow` do `configs/base.yaml`.
+As avaliações ficam no [MLflow](https://mlflow.org/), num servidor local iniciado por `uv run just mlflow`, que guarda as execuções no banco `mlflow.db` e os artefatos na pasta `mlartifacts/`, na raiz do repositório e fora do Git. A interface fica em http://127.0.0.1:5000: cada execução do experimento `pet-adoption` tem o experimento do treino, as métricas do conjunto de teste, o modelo e as tags `data_md5` e `model_md5`, o hash dos dados brutos e o do modelo, iguais aos do DVC. Cada versão registrada leva as tags `model_sha256`, o hash do arquivo do modelo guardado pelo servidor, conferido na leitura, e `package_version`, a versão do pacote que o gravou, porque o modelo depende dos transformadores do pacote. O endereço do servidor, o nome do experimento e o do modelo ficam no grupo `mlflow` do `configs/base.yaml`.
 
 Cada avaliação registra o modelo como uma versão nova do modelo `pet-adoption`, com o alias `@challenger`, o candidato. Quem usa o modelo pede o `@champion`, que só muda pela promoção:
 
@@ -79,7 +89,7 @@ Cada avaliação registra o modelo como uma versão nova do modelo `pet-adoption
 uv run just promote
 ```
 
-A receita roda os testes do modelo sobre o candidato e, se eles passarem, o comando `promote`, que compara o candidato com o campeão pela regra de seleção de `configs/selection.yaml`, definida no notebook antes dos resultados: a validação cruzada dos 2 experimentos nos dados de treino; vence a maior ROC AUC média, se a diferença passar de um desvio padrão, ou, dentro dele, o menor *Brier score*. No empate, o campeão fica. Sem campeão, o candidato que passa nos testes é promovido.
+A receita roda os testes do modelo sobre o candidato e, se eles passarem, o comando `promote`, que compara o candidato com o campeão pela regra de seleção de `configs/selection.yaml`, definida no notebook antes dos resultados: a validação cruzada dos 2 experimentos nos dados de treino; vence a maior ROC AUC média, se a diferença passar de um desvio padrão, ou, dentro dele, o menor *Brier score*. No empate, o campeão fica. Sem campeão, o candidato que passa nos testes é promovido; se o candidato recebe outra entrada, com outra assinatura, ele substitui o campeão sem a regra, porque o campeão não serve à entrada nova.
 
 O MLflow se configura por variáveis de ambiente, definidas no `justfile` para todas as receitas: sem o envio de dados de uso (`MLFLOW_DISABLE_TELEMETRY`), com os registros no formato do projeto (`MLFLOW_CONFIGURE_LOGGING`) e com poucas novas tentativas de uma requisição que falha, para um servidor desligado dar erro logo (`MLFLOW_HTTP_REQUEST_MAX_RETRIES` e `MLFLOW_HTTP_REQUEST_TIMEOUT`).
 

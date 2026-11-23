@@ -10,6 +10,7 @@ __all__ = [
 ]
 
 import hashlib
+import tempfile
 import warnings
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -21,9 +22,11 @@ import structlog
 from mlflow import MlflowClient
 from mlflow.entities.model_registry import ModelVersion
 from mlflow.exceptions import MlflowException
-from mlflow.models import infer_signature
+from mlflow.models import Model, infer_signature
+from mlflow.types import Schema
 from sklearn.pipeline import Pipeline
 
+from pet_adoption import __version__
 from pet_adoption.config import (
     ExperimentSettings,
     MlflowSettings,
@@ -32,12 +35,17 @@ from pet_adoption.config import (
 )
 from pet_adoption.features.columns import INPUT_COLUMNS
 from pet_adoption.models.evaluate import evaluate_folds
-from pet_adoption.models.persist import TRUSTED_TYPES
+from pet_adoption.models.persist import MODEL_SHA256_TAG, TRUSTED_TYPES, file_sha256
+from pet_adoption.serving.inference import download_model_file
 
 _logger = structlog.get_logger(__name__)
 
 # quantos anúncios do teste vão com o modelo, como exemplo de entrada
 _EXAMPLE_ROWS = 3
+
+# a tag da versão do registro com a versão do pacote que gravou o modelo: a
+# leitura depende do código dos transformadores do pacote
+_PACKAGE_VERSION_TAG = "package_version"
 
 # os aliases do ciclo de vida: o candidato, registrado a cada avaliação, e o
 # modelo em produção, que só muda pela promoção
@@ -86,7 +94,9 @@ def log_evaluation(
     A execução guarda o experimento do treino (os parâmetros e o arquivo), as
     métricas, o modelo, com a assinatura e um exemplo do anúncio bruto, e o
     hash dos dados brutos e o do modelo, que a ligam às versões do DVC. O
-    modelo entra no registro como uma versão nova, com o alias `@challenger`.
+    modelo entra no registro como uma versão nova, com o alias `@challenger`
+    e as tags do SHA-256 do arquivo guardado no servidor, conferido na
+    leitura, e da versão do pacote.
 
     Args:
         settings: o endereço do servidor, o experimento e o modelo do MLflow.
@@ -133,9 +143,20 @@ def log_evaluation(
             registered_model_name=settings.model_name,
         )
     version = str(model_info.registered_model_version)
-    MlflowClient(settings.tracking_uri).set_registered_model_alias(
-        settings.model_name, _CHALLENGER, version
+    client = MlflowClient(settings.tracking_uri)
+    # o hash é o do arquivo como o servidor o guardou, e não o do arquivo do
+    # treino: o MLflow grava o modelo de novo, e o skops não repete os bytes
+    with tempfile.TemporaryDirectory() as folder:
+        stored = download_model_file(
+            settings.tracking_uri, settings.model_name, version, Path(folder)
+        )
+        client.set_model_version_tag(
+            settings.model_name, version, MODEL_SHA256_TAG, file_sha256(stored)
+        )
+    client.set_model_version_tag(
+        settings.model_name, version, _PACKAGE_VERSION_TAG, __version__
     )
+    client.set_registered_model_alias(settings.model_name, _CHALLENGER, version)
     _logger.info(
         "evaluation_logged",
         experiment=settings.experiment,
@@ -182,6 +203,8 @@ class Promotion(NamedTuple):
     # a versão que era o campeão antes da promoção; None se não havia
     champion: str | None
     promoted: bool
+    # se o candidato recebe outra entrada: a promoção dispensa a regra
+    contract_changed: bool = False
 
 
 def promote(
@@ -193,8 +216,11 @@ def promote(
 
     Os 2 modelos são avaliados nos mesmos dados, pela validação cruzada dos
     experimentos que os treinaram, e não pelas métricas gravadas em épocas
-    diferentes. Sem campeão, o candidato é promovido. A decisão fica gravada
-    como uma tag da versão do candidato.
+    diferentes. Sem campeão, o candidato é promovido. Se o candidato recebe
+    outra entrada (a assinatura muda), o campeão não serve a quem já envia a
+    entrada nova: o candidato é promovido sem a regra, porque os testes do
+    modelo, que rodam antes, já o aprovaram. A decisão fica gravada como uma
+    tag da versão do candidato: `promoted`, `rejected` ou `contract`.
 
     Args:
         settings: o endereço do servidor e o nome do modelo no registro.
@@ -212,10 +238,18 @@ def promote(
     except MlflowException:
         champion = None
 
+    contract_changed = False
     if champion is None:
         promoted = True
     elif champion.version == challenger.version:
         return Promotion(str(challenger.version), str(champion.version), False)
+    elif _inputs_of(challenger, settings) != _inputs_of(champion, settings):
+        promoted = contract_changed = True
+        _logger.info(
+            "input_contract_changed",
+            challenger=challenger.version,
+            champion=champion.version,
+        )
     else:
         challenger_scores = list(
             evaluate_folds(
@@ -235,11 +269,11 @@ def promote(
             champion=_summary(champion_scores, selection.metric),
         )
 
+    decision = (
+        "contract" if contract_changed else "promoted" if promoted else "rejected"
+    )
     client.set_model_version_tag(
-        settings.model_name,
-        challenger.version,
-        "promotion",
-        "promoted" if promoted else "rejected",
+        settings.model_name, challenger.version, "promotion", decision
     )
     if promoted:
         client.set_registered_model_alias(
@@ -252,8 +286,23 @@ def promote(
         promoted=promoted,
     )
     return Promotion(
-        str(challenger.version), str(champion.version) if champion else None, promoted
+        str(challenger.version),
+        str(champion.version) if champion else None,
+        promoted,
+        contract_changed,
     )
+
+
+def _inputs_of(version: ModelVersion, settings: MlflowSettings) -> Schema | None:
+    """Lê a entrada da assinatura da versão, gravada no arquivo `MLmodel` dela."""
+    location = MlflowClient(settings.tracking_uri).get_model_version_download_uri(
+        settings.model_name, version.version
+    )
+    path = mlflow.artifacts.download_artifacts(
+        artifact_uri=f"{location}/MLmodel", tracking_uri=settings.tracking_uri
+    )
+    signature = Model.load(path).signature
+    return signature.inputs if signature else None
 
 
 def _experiment_of(version: ModelVersion, tracking_uri: str) -> ExperimentSettings:

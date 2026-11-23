@@ -186,8 +186,13 @@ def test_promote_promotes_the_first_challenger(
             "Versão 2 recusada: a versão 1 continua @champion.",
         ),
         (Promotion("1", "1", promoted=False), "A versão 1 já é a @champion."),
+        (
+            Promotion("2", "1", promoted=True, contract_changed=True),
+            "Versão 2 promovida a @champion, no lugar da versão 1: "
+            "o contrato de entrada mudou.",
+        ),
     ],
-    ids=["promoted", "rejected", "already-champion"],
+    ids=["promoted", "rejected", "already-champion", "contract"],
 )
 def test_promote_describes_the_decision(
     data_path: Path, mocker: MockerFixture, promotion: Promotion, message: str
@@ -220,25 +225,48 @@ def test_tune_saves_the_best_experiment_where_asked(
     assert tuning.output == output_path
 
 
-def test_predict_writes_the_model_probabilities_of_raw_listings(
+def test_predict_writes_the_probabilities_of_the_champion(
     mocker: MockerFixture, make_listings: ListingFactory, tmp_path: Path
 ) -> None:
-    model = mocker.Mock()
-    model.predict_proba.return_value = np.array([[0.3, 0.7], [0.9, 0.1]])
-    load_model_mock = mocker.patch("pet_adoption.cli.load_model", return_value=model)
+    model = mocker.Mock(version="3")
+    model.predict_proba.return_value = np.array([0.7, 0.1])
+    load_mock = mocker.patch(
+        "pet_adoption.cli.load_inference_model", return_value=model
+    )
     input_path, output_path = tmp_path / "listings.csv", tmp_path / "predictions.csv"
     make_listings({"nome": "Rex"}, {"nome": None}).to_csv(input_path, index=False)
 
-    result = CliRunner().invoke(
-        app,
-        ["predict", str(input_path), str(output_path), "--model-path", "model.skops"],
-    )
+    result = CliRunner().invoke(app, ["predict", str(input_path), str(output_path)])
 
     assert result.exit_code == 0
-    load_model_mock.assert_called_once_with(Path("model.skops"))
+    load_mock.assert_called_once_with("http://127.0.0.1:5000", "pet-adoption")
     predictions = pd.read_csv(output_path)
     assert predictions["id_pet"].tolist() == ["P00001", "P00002"]
     assert predictions["proba"].tolist() == [0.7, 0.1]
+
+
+@pytest.mark.slow
+def test_predict_uses_the_promoted_model_of_the_registry(
+    data_path: Path, make_listings: ListingFactory, mlflow_uri: str, tmp_path: Path
+) -> None:
+    options = ["--data-path", str(data_path)]
+    model_path = tmp_path / "model.skops"
+    model_options = ["--model-path", str(model_path)]
+    CliRunner().invoke(app, ["train", *options, *model_options])
+    CliRunner().invoke(
+        app,
+        ["evaluate", *options, *model_options, "--raw-data-path", str(data_path)],
+    )
+    CliRunner().invoke(app, ["promote", *options])
+    input_path, output_path = tmp_path / "listings.csv", tmp_path / "predictions.csv"
+    listings = make_listings({"porte": "GRANDE"}, {"idade_meses": 999.0})
+    listings.to_csv(input_path, index=False)
+
+    result = CliRunner().invoke(app, ["predict", str(input_path), str(output_path)])
+
+    assert result.exit_code == 0
+    expected = load_model(model_path).predict_proba(load_listings(input_path))[:, 1]
+    assert pd.read_csv(output_path)["proba"].tolist() == expected.tolist()
 
 
 def test_version_option_shows_the_installed_version() -> None:

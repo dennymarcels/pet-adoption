@@ -10,7 +10,7 @@ uv run pre-commit install
 
 ## Organização do repositório
 
-- `src/pet_adoption/`: o pacote, onde ficam as regras e os cálculos.
+- `src/pet_adoption/`: o pacote, onde ficam as regras e os cálculos; a interface pública, a de inferência, fica em `serving/` e é a única listada no `__all__` do pacote.
 - `configs/`: a configuração versionada: `base.yaml`, com os caminhos, os registros e o servidor do MLflow; os experimentos de treino, em `experiments/`; a regra de seleção entre modelos, em `selection.yaml`; e a busca de hiperparâmetros, em `tuning.yaml`.
 - `notebooks/`: o notebook de prova de conceito, que deu origem ao projeto.
 - `data/`: os dados, versionados pelo DVC, e não pelo Git: em `raw/`, a base original, que nunca é alterada; em `prepared/` e `quarantine/`, as saídas da preparação: os anúncios válidos, ainda brutos, e os inválidos.

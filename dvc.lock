@@ -9,8 +9,8 @@ stages:
       size: 358680
     - path: src/pet_adoption/cli.py
       hash: md5
-      md5: c91f2e623bc8a129c290034f8f0375a4
-      size: 9837
+      md5: 6e99ed668f58260a6af96a308e8599f2
+      size: 10219
     - path: src/pet_adoption/data
       hash: md5
       md5: 677d645f3f5d1a4df5dae85e934264ed.dir
@@ -35,8 +35,8 @@ stages:
       size: 364685
     - path: src/pet_adoption/cli.py
       hash: md5
-      md5: c91f2e623bc8a129c290034f8f0375a4
-      size: 9837
+      md5: 6e99ed668f58260a6af96a308e8599f2
+      size: 10219
     - path: src/pet_adoption/config.py
       hash: md5
       md5: 88233c888a7ffd90f0ef8e874bf81295
@@ -56,8 +56,8 @@ stages:
       nfiles: 3
     - path: src/pet_adoption/models/persist.py
       hash: md5
-      md5: cdbb955f5fd01013a8c3682f29cfdc14
-      size: 2811
+      md5: 699833ddfc71615e44b03e6edee85aff
+      size: 3447
     - path: src/pet_adoption/models/train.py
       hash: md5
       md5: 1dd265abb3acbb61a39faaaedbed3a65
@@ -72,7 +72,7 @@ stages:
     outs:
     - path: artifacts/model.skops
       hash: md5
-      md5: 1f6b38fa25e6a745a4db17e0acb9a82c
+      md5: e41248aff0db115d1f76d2723ff7a6ea
       size: 431089
     - path: artifacts/model.yaml
       hash: md5
@@ -84,7 +84,7 @@ stages:
     deps:
     - path: artifacts/model.skops
       hash: md5
-      md5: 1f6b38fa25e6a745a4db17e0acb9a82c
+      md5: e41248aff0db115d1f76d2723ff7a6ea
       size: 431089
     - path: artifacts/model.yaml
       hash: md5
@@ -100,8 +100,8 @@ stages:
       size: 358680
     - path: src/pet_adoption/cli.py
       hash: md5
-      md5: c91f2e623bc8a129c290034f8f0375a4
-      size: 9837
+      md5: 6e99ed668f58260a6af96a308e8599f2
+      size: 10219
     - path: src/pet_adoption/config.py
       hash: md5
       md5: 88233c888a7ffd90f0ef8e874bf81295
@@ -120,9 +120,13 @@ stages:
       size: 2414
     - path: src/pet_adoption/models/persist.py
       hash: md5
-      md5: cdbb955f5fd01013a8c3682f29cfdc14
-      size: 2811
+      md5: 699833ddfc71615e44b03e6edee85aff
+      size: 3447
     - path: src/pet_adoption/models/registry.py
       hash: md5
-      md5: 239448a9ec23cfba2b16e3b78612de5c
-      size: 9666
+      md5: a96f42a56f50c3ce3e23287688455d44
+      size: 12012
+    - path: src/pet_adoption/serving/inference.py
+      hash: md5
+      md5: 43be7caf2bf9612682338872678b6a0f
+      size: 4628

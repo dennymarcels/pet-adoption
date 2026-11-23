@@ -9,7 +9,10 @@ import pytest
 import yaml
 from conftest import EXPERIMENTS, ListingFactory
 from mlflow import MlflowClient
+from mlflow.models import infer_signature
+from sklearn.dummy import DummyClassifier
 
+from pet_adoption import __version__
 from pet_adoption.config import (
     DummySettings,
     ExperimentSettings,
@@ -18,7 +21,7 @@ from pet_adoption.config import (
     load_experiment,
 )
 from pet_adoption.features.columns import INPUT_COLUMNS
-from pet_adoption.models.persist import save_experiment, save_model
+from pet_adoption.models.persist import file_sha256, save_experiment, save_model
 from pet_adoption.models.registry import (
     Promotion,
     challenger_wins,
@@ -85,6 +88,11 @@ def test_log_evaluation_records_the_run_and_the_model(
         logged_model.predict_proba(data[INPUT_COLUMNS])
         == model.predict_proba(data[INPUT_COLUMNS])
     ).all()
+    # a versão registrada leva o hash do arquivo guardado e a versão do pacote
+    (stored,) = (tmp_path / "pet-adoption").rglob("model.skops")
+    tags = MlflowClient(mlflow_uri).get_model_version("pet-adoption", "1").tags
+    assert tags["model_sha256"] == file_sha256(stored)
+    assert tags["package_version"] == __version__
 
 
 def folds(*values: tuple[float, float]) -> list[dict[str, float]]:
@@ -234,6 +242,39 @@ def test_worse_challenger_is_rejected(
         == "1"
     )
     assert client.get_model_version("pet-adoption", "2").tags["promotion"] == "rejected"
+
+
+@pytest.mark.slow
+def test_challenger_with_another_input_replaces_the_champion(
+    experiment: ExperimentSettings,
+    register_version: Callable[[ExperimentSettings], None],
+    separable_data: pd.DataFrame,
+    mlflow_uri: str,
+) -> None:
+    settings = get_settings().mlflow
+    # um campeão que recebia outra entrada: só a idade, já tratada
+    mlflow.set_tracking_uri(mlflow_uri)
+    mlflow.set_experiment("pet-adoption")
+    features = separable_data[["idade_meses"]]
+    with mlflow.start_run():
+        mlflow.sklearn.log_model(
+            DummyClassifier().fit(features, separable_data["alvo"]),
+            name="model",
+            signature=infer_signature(features),
+            registered_model_name="pet-adoption",
+        )
+    MlflowClient(mlflow_uri).set_registered_model_alias("pet-adoption", "champion", "1")
+    register_version(experiment)
+
+    result = promote(settings, SELECTION, separable_data)
+
+    assert result == Promotion("2", "1", promoted=True, contract_changed=True)
+    client = MlflowClient(mlflow_uri)
+    assert (
+        str(client.get_model_version_by_alias("pet-adoption", "champion").version)
+        == "2"
+    )
+    assert client.get_model_version("pet-adoption", "2").tags["promotion"] == "contract"
 
 
 @pytest.mark.slow

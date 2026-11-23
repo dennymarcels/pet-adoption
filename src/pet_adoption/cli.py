@@ -43,6 +43,7 @@ from pet_adoption.models.registry import Promotion, log_evaluation
 from pet_adoption.models.registry import promote as promote_model
 from pet_adoption.models.train import train as train_model
 from pet_adoption.models.tune import tune as tune_model
+from pet_adoption.serving.inference import load_inference_model
 
 app = typer.Typer(help="Previsão de adoção rápida de pets.")
 _logger = structlog.get_logger(__name__)
@@ -233,6 +234,11 @@ def _describe(result: Promotion) -> str:
         return f"Versão {result.challenger} promovida a @champion: não havia campeão."
     if result.champion == result.challenger:
         return f"A versão {result.challenger} já é a @champion."
+    if result.contract_changed:
+        return (
+            f"Versão {result.challenger} promovida a @champion, no lugar da versão "
+            f"{result.champion}: o contrato de entrada mudou."
+        )
     if result.promoted:
         return (
             f"Versão {result.challenger} promovida a @champion, "
@@ -266,22 +272,26 @@ def tune(
 
 
 @app.command()
-def predict(
-    input_path: Path, output_path: Path, model_path: Path | None = None
-) -> None:
+def predict(input_path: Path, output_path: Path) -> None:
     """Calcula a probabilidade de adoção rápida de cada anúncio bruto de um CSV.
 
-    O modelo recebe os anúncios como estão: a limpeza é o primeiro passo dele.
-    Sem a opção, o caminho do modelo vem da configuração.
+    Usa o modelo em produção, o `@champion` do registro, conferido pelo hash:
+    precisa do servidor do MLflow ligado. O modelo recebe os anúncios como
+    estão: a limpeza é o primeiro passo dele.
     """
-    paths = start("predict").paths
+    settings = start("predict").mlflow
     listings = load_listings(input_path)
-    model = load_model(model_path or paths.model)
-    probabilities = model.predict_proba(listings)[:, 1]
+    model = load_inference_model(settings.tracking_uri, settings.model_name)
+    probabilities = model.predict_proba(listings)
     pd.DataFrame({"id_pet": listings["id_pet"], "proba": probabilities}).to_csv(
         output_path, index=False
     )
-    _logger.info("predictions_saved", path=str(output_path), rows=len(listings))
+    _logger.info(
+        "predictions_saved",
+        path=str(output_path),
+        rows=len(listings),
+        version=model.version,
+    )
 
 
 def main() -> None:

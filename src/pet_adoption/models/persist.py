@@ -1,7 +1,16 @@
-"""Gravação e leitura do modelo treinado, com o `skops`, e do experimento."""
+"""Gravação, leitura e hash do modelo treinado, com o `skops`, e o experimento."""
 
-__all__ = ["TRUSTED_TYPES", "save_model", "load_model", "save_experiment"]
+__all__ = [
+    "TRUSTED_TYPES",
+    "MODEL_FILE",
+    "MODEL_SHA256_TAG",
+    "save_model",
+    "load_model",
+    "file_sha256",
+    "save_experiment",
+]
 
+import hashlib
 from pathlib import Path
 
 import skops.io
@@ -33,6 +42,11 @@ TRUSTED_TYPES = [
     "sklearn.calibration._SigmoidCalibration",
 ]
 
+# o arquivo do modelo dentro do artefato do MLflow, gravado com o skops
+MODEL_FILE = "model.skops"
+# a tag da versão do registro com o SHA-256 desse arquivo, conferido na leitura
+MODEL_SHA256_TAG = "model_sha256"
+
 
 def save_model(model: Pipeline, path: Path) -> None:
     """Grava o modelo treinado num arquivo do `skops`, criando a pasta se preciso.
@@ -62,6 +76,19 @@ def load_model(path: Path) -> Pipeline:
     model: Pipeline = skops.io.load(path, trusted=TRUSTED_TYPES)
     _logger.info("model_loaded", path=str(path))
     return model
+
+
+def file_sha256(path: Path) -> str:
+    """Calcula o SHA-256 do conteúdo de um arquivo, para conferir a integridade dele.
+
+    Args:
+        path: caminho do arquivo.
+
+    Returns:
+        O hash, em hexadecimal.
+    """
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
 
 
 def save_experiment(experiment: ExperimentSettings, path: Path) -> None:
