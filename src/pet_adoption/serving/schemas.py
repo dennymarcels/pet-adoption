@@ -12,9 +12,11 @@ __all__ = [
     "BatchRequest",
     "Prediction",
     "BatchPrediction",
+    "Liveness",
+    "Readiness",
 ]
 
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -120,3 +122,16 @@ class BatchPrediction(BaseModel):
     )
     model_version: str = Field(description="A versão do modelo no registro.")
     package_version: str = Field(description="A versão do pacote que respondeu.")
+
+
+class Liveness(BaseModel):
+    """A resposta da sonda de vida: o processo responde."""
+
+    status: Literal["ok"] = "ok"
+
+
+class Readiness(BaseModel):
+    """A resposta da sonda de prontidão: o modelo está carregado."""
+
+    status: Literal["ready"] = "ready"
+    model_version: str = Field(description="A versão do modelo no registro.")

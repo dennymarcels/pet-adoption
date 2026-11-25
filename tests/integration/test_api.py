@@ -6,10 +6,12 @@ from typing import Any
 
 import pandas as pd
 import pytest
+import structlog
 from conftest import VALID_LISTING, ListingFactory
 from fastapi.testclient import TestClient
 from mlflow import MlflowClient
 from mlflow.exceptions import MlflowException
+from structlog.testing import capture_logs
 
 from pet_adoption import __version__
 from pet_adoption.config import ExperimentSettings, get_settings
@@ -18,11 +20,14 @@ from pet_adoption.features.columns import INPUT_COLUMNS
 from pet_adoption.models.persist import save_experiment, save_model
 from pet_adoption.models.registry import log_evaluation
 from pet_adoption.models.train import train
-from pet_adoption.serving.api import create_app
+from pet_adoption.serving.api import REQUEST_ID_HEADER, create_app
 from pet_adoption.serving.inference import InferenceModel, load_inference_model
 from pet_adoption.serving.schemas import MAX_BATCH_SIZE
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow]
+
+# os eventos capturados com o contexto da requisição, como os registros o mostram
+CONTEXT = [structlog.contextvars.merge_contextvars]
 
 # o anúncio válido, só com os campos do contrato de entrada
 LISTING = {column: VALID_LISTING[column] for column in INPUT_COLUMNS}
@@ -173,3 +178,118 @@ def test_documentation_describes_the_routes_and_the_example(
     assert {"/v1/predict", "/v1/predict/batch"} <= document["paths"].keys()
     (example,) = document["components"]["schemas"]["Listing"]["examples"]
     assert example["porte"] == "Medio"
+
+
+def test_liveness_answers_without_looking_at_the_model(client: TestClient) -> None:
+    response = client.get("/health/live")
+
+    assert (response.status_code, response.json()) == (200, {"status": "ok"})
+
+
+def test_readiness_answers_with_the_loaded_model(client: TestClient) -> None:
+    response = client.get("/health/ready")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ready", "model_version": "1"}
+
+
+@pytest.mark.usefixtures("mlflow_uri")
+def test_readiness_fails_without_the_model() -> None:
+    # sem o `with`, a inicialização não roda, e o modelo não é carregado
+    client = TestClient(create_app())
+
+    assert client.get("/health/live").status_code == 200
+    assert client.get("/health/ready").status_code == 503
+
+
+def test_probes_are_out_of_the_documentation(client: TestClient) -> None:
+    paths = client.get("/openapi.json").json()["paths"]
+
+    assert not [path for path in paths if path.startswith("/health")]
+
+
+def test_request_receives_a_new_identifier(client: TestClient) -> None:
+    first = client.get("/health/live").headers[REQUEST_ID_HEADER]
+    second = client.get("/health/live").headers[REQUEST_ID_HEADER]
+
+    assert len(first) == 32
+    assert first != second
+
+
+def test_identifier_sent_by_the_client_is_kept(client: TestClient) -> None:
+    response = client.get("/health/live", headers={REQUEST_ID_HEADER: "pedido-42"})
+
+    assert response.headers[REQUEST_ID_HEADER] == "pedido-42"
+
+
+@pytest.mark.parametrize(
+    "received",
+    ["x" * 65, "pedido 42", "pedido\x1b[31m42"],
+    ids=["long", "space", "escape"],
+)
+def test_invalid_identifier_is_replaced(client: TestClient, received: str) -> None:
+    response = client.get("/health/live", headers={REQUEST_ID_HEADER: received})
+
+    assert response.headers[REQUEST_ID_HEADER] != received
+    assert len(response.headers[REQUEST_ID_HEADER]) == 32
+
+
+def test_request_line_is_logged_with_the_identifier(client: TestClient) -> None:
+    with capture_logs(CONTEXT) as logs:
+        response = client.post(
+            "/v1/predict", json=LISTING, headers={REQUEST_ID_HEADER: "pedido-42"}
+        )
+
+    (line,) = [log for log in logs if log["event"] == "request_handled"]
+    assert line["request_id"] == "pedido-42"
+    assert (line["method"], line["path"], line["status_code"]) == (
+        "POST",
+        "/v1/predict",
+        response.status_code,
+    )
+    assert line["duration_ms"] > 0
+
+
+def test_probes_are_not_logged(client: TestClient) -> None:
+    with capture_logs() as logs:
+        client.get("/health/live")
+        client.get("/health/ready")
+
+    assert logs == []
+
+
+@pytest.fixture
+def failing_client(champion: InferenceModel) -> Iterator[TestClient]:
+    """A API com uma rota a mais, só do teste, que registra um evento e falha."""
+    app = create_app()
+
+    @app.get("/v1/failure")
+    def failure() -> None:
+        structlog.get_logger("test").info("before_the_failure")
+        raise RuntimeError("falha de propósito")
+
+    with TestClient(app) as client:
+        yield client
+
+
+def test_unhandled_exception_is_logged_once_and_answered_with_500(
+    failing_client: TestClient,
+) -> None:
+    with capture_logs(CONTEXT) as logs:
+        response = failing_client.get(
+            "/v1/failure", headers={REQUEST_ID_HEADER: "pedido-42"}
+        )
+
+    assert response.status_code == 500
+    assert response.json() == {
+        "detail": "Erro interno do servidor.",
+        "request_id": "pedido-42",
+    }
+    # o evento da rota síncrona, o erro com o traceback e a linha da requisição,
+    # todos com o identificador
+    assert [(log["event"], log["request_id"]) for log in logs] == [
+        ("before_the_failure", "pedido-42"),
+        ("request_failed", "pedido-42"),
+        ("request_handled", "pedido-42"),
+    ]
+    assert logs[1]["exc_info"] is True
