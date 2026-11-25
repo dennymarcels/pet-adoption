@@ -1,6 +1,10 @@
-"""Constantes do domínio dos anúncios: fonte única para os schemas e a limpeza."""
+"""Constantes do domínio dos anúncios: fonte única para a validação e a limpeza."""
 
 __all__ = [
+    "Species",
+    "Sex",
+    "Size",
+    "YesNo",
     "SPECIES",
     "SEXES",
     "SIZES",
@@ -12,10 +16,19 @@ __all__ = [
     "MAX_QUARANTINE_FRACTION",
 ]
 
-SPECIES = ("Cachorro", "Gato")
-SEXES = ("Femea", "Macho")
-SIZES = ("Pequeno", "Medio", "Grande")
-YES_NO = ("Sim", "Nao")
+from typing import Literal, get_args
+
+# as categorias, como tipos: a API valida o anúncio por eles; as tuplas saem
+# deles, para os schemas das tabelas
+Species = Literal["Cachorro", "Gato"]
+Sex = Literal["Femea", "Macho"]
+Size = Literal["Pequeno", "Medio", "Grande"]
+YesNo = Literal["Sim", "Nao"]
+
+SPECIES: tuple[str, ...] = get_args(Species)
+SEXES: tuple[str, ...] = get_args(Sex)
+SIZES: tuple[str, ...] = get_args(Size)
+YES_NO: tuple[str, ...] = get_args(YesNo)
 
 AGE_SENTINEL = 999  # valor usado pelo sistema de origem para "não preenchido"
 MAX_QUANTITY = 10  # anúncios com mais animais que isso são erro de cadastro

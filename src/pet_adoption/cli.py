@@ -1,4 +1,4 @@
-"""Linha de comando do `pet-adoption`: do preparo dos dados à promoção do modelo."""
+"""Linha de comando do `pet-adoption`: do preparo dos dados à API de predição."""
 
 __all__ = [
     "app",
@@ -12,6 +12,7 @@ __all__ = [
     "promote",
     "tune",
     "predict",
+    "serve",
     "main",
 ]
 
@@ -292,6 +293,21 @@ def predict(input_path: Path, output_path: Path) -> None:
         rows=len(listings),
         version=model.version,
     )
+
+
+@app.command()
+def serve(host: str = "127.0.0.1", port: int = 8000, reload: bool = False) -> None:
+    """Serve o modelo em produção, o `@champion` do registro, por uma API HTTP.
+
+    Precisa do extra `serving` e do servidor do MLflow ligado. A documentação
+    interativa da API fica em `/docs`. A opção `--reload` reinicia a API
+    quando o código muda, no desenvolvimento.
+    """
+    start("serve")
+    # a API é uma funcionalidade opcional, do extra serving: só este comando a importa
+    from pet_adoption.serving.api import run
+
+    run(host, port, reload)
 
 
 def main() -> None:

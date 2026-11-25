@@ -12,6 +12,7 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.pipeline import Pipeline
 from typer.testing import CliRunner
 
+import pet_adoption
 from pet_adoption import __version__
 from pet_adoption.cli import app
 from pet_adoption.config import ExperimentSettings, load_experiment
@@ -267,6 +268,24 @@ def test_predict_uses_the_promoted_model_of_the_registry(
     assert result.exit_code == 0
     expected = load_model(model_path).predict_proba(load_listings(input_path))[:, 1]
     assert pd.read_csv(output_path)["proba"].tolist() == expected.tolist()
+
+
+def test_serve_starts_the_api_with_the_options(mocker: MockerFixture) -> None:
+    run_mock = mocker.patch("pet_adoption.serving.api.uvicorn.run")
+
+    result = CliRunner().invoke(app, ["serve", "--port", "8001", "--reload"])
+
+    assert result.exit_code == 0
+    # a fábrica cria a aplicação, e os registros do servidor são os do projeto
+    run_mock.assert_called_once_with(
+        "pet_adoption.serving.api:create_app",
+        factory=True,
+        host="127.0.0.1",
+        port=8001,
+        reload=True,
+        reload_dirs=[str(Path(pet_adoption.__file__).parent)],
+        log_config=None,
+    )
 
 
 def test_version_option_shows_the_installed_version() -> None:
