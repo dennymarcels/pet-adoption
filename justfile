@@ -51,3 +51,7 @@ tune:
 # Calcula as probabilidades dos anúncios de um CSV
 predict input output:
     uv run pet-adoption predict {{input}} {{output}}
+
+# Serve o modelo em produção pela API, em http://127.0.0.1:8000; precisa do servidor do MLflow
+serve *options:
+    uv run pet-adoption serve {{options}}

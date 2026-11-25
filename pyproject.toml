@@ -24,9 +24,16 @@ dependencies = [
 [project.scripts]
 pet-adoption = "pet_adoption.cli:app"
 
+[project.optional-dependencies]
+serving = [
+    "fastapi>=0.143.1",
+    "uvicorn>=0.54.0",
+]
+
 [dependency-groups]
 dev = [
     "dvc>=3.67.1",
+    "httpx2>=2.13.1",
     "hypothesis>=6.169.2",
     "jupyter>=1.1.1",
     "matplotlib>=3.11.2",

@@ -9,10 +9,10 @@ O projeto parte de um notebook de prova de conceito (`notebooks/pet_adoption_poc
 Requer o [uv](https://docs.astral.sh/uv/). Clone este repositório e, na pasta dele, crie o ambiente:
 
 ```bash
-uv sync
+uv sync --all-extras
 ```
 
-O uv instala a versão do Python indicada em `.python-version`, cria o ambiente virtual na pasta `.venv` e instala o projeto e as dependências, nas versões travadas no `uv.lock`.
+O uv instala a versão do Python indicada em `.python-version`, cria o ambiente virtual na pasta `.venv` e instala o projeto e as dependências, nas versões travadas no `uv.lock`. A opção `--all-extras` instala também as funcionalidades opcionais do pacote, como a API de predição (o extra `serving`).
 
 Em seguida, baixe os dados, que ficam fora do Git (seção "Dados"):
 
@@ -52,6 +52,25 @@ probabilities = model.predict_proba(listings)  # um DataFrame de anúncios bruto
 Cada comando mostra as suas opções com `--help`, e `uv run pet-adoption --version` mostra a versão instalada. Os comandos do dia a dia também estão no `justfile`: `uv run just --list` lista todas as receitas.
 
 O notebook de prova de conceito, em `notebooks/pet_adoption_poc.ipynb`, usa as funções do pacote: abra-o no VS Code, selecione o ambiente `.venv` como kernel e execute todas as células.
+
+## API
+
+A API serve o modelo em produção, o `@champion` do registro, por HTTP, com o [FastAPI](https://fastapi.tiangolo.com/). Ela é uma funcionalidade opcional do pacote, o extra `serving`. Com o servidor do MLflow ligado, inicie-a:
+
+```bash
+uv run just serve
+```
+
+A documentação interativa fica em http://127.0.0.1:8000/docs. A rota `POST /v1/predict` recebe um anúncio e devolve a probabilidade de adoção em até 30 dias, com a versão do modelo e a do pacote que responderam:
+
+```bash
+curl -X POST http://127.0.0.1:8000/v1/predict \
+  -H "Content-Type: application/json" \
+  -d '{"tipo": "Cachorro", "raca": "Vira-lata", "cor": "Caramelo", "porte": "Medio",
+       "sexo": "Macho", "idade_meses": 4, "quantidade": 1}'
+```
+
+A rota `POST /v1/predict/batch` recebe um lote de até 100 anúncios, no campo `listings`. O anúncio é validado antes do modelo, com as categorias e os limites do domínio, em `src/pet_adoption/serving/schemas.py`: um valor fora deles, ou um campo que o contrato não conhece, é recusado com o código 422, que diz o campo e o motivo. O modelo é carregado uma vez, quando a API sobe: sem o `@champion`, ela não sobe. A opção `--reload` (`uv run just serve --reload`) reinicia a API quando o código muda, no desenvolvimento.
 
 ## Testes
 
