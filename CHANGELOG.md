@@ -6,6 +6,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 <!-- versões -->
 
+## [0.16.0](../../compare/v0.15.0...v0.16.0) - 2026-11-25
+
+### Adicionado
+
+- Serve o modelo por uma API com FastAPI.
+
 ## [0.15.0](../../compare/v0.14.0...v0.15.0) - 2026-11-23
 
 ### Adicionado
