@@ -285,6 +285,7 @@ def test_serve_starts_the_api_with_the_options(mocker: MockerFixture) -> None:
         reload=True,
         reload_dirs=[str(Path(pet_adoption.__file__).parent)],
         log_config=None,
+        access_log=False,
     )
 
 
