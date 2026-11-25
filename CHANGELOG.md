@@ -6,6 +6,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 <!-- versões -->
 
+## [0.17.0](../../compare/v0.16.0...v0.17.0) - 2026-11-25
+
+### Adicionado
+
+- Acrescenta as sondas de saúde e o identificador de correlação.
+
 ## [0.16.0](../../compare/v0.15.0...v0.16.0) - 2026-11-25
 
 ### Adicionado
