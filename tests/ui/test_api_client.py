@@ -109,11 +109,24 @@ def test_prediction_is_the_one_of_the_api_with_the_identifier(
     assert line["request_id"] == "pedido-42"
 
 
+@pytest.mark.integration
+@pytest.mark.slow
+def test_batch_has_the_probabilities_of_the_api_in_order(client: TestClient) -> None:
+    listings = [LISTING | {"porte": "Pequeno"}, LISTING | {"porte": "Grande"}]
+    expected = client.post("/v1/predict/batch", json={"listings": listings}).json()
+
+    with capture_logs([structlog.contextvars.merge_contextvars]) as logs:
+        probabilities = ApiClient(client).predict_batch(listings, "pedido-42")
+
+    assert probabilities == expected["probabilities"]
+    (line,) = [log for log in logs if log["event"] == "request_handled"]
+    assert (line["path"], line["request_id"]) == ("/v1/predict/batch", "pedido-42")
+
+
 def test_api_out_of_the_air_is_unavailable() -> None:
-    with (
-        connect("http://127.0.0.1:1", timeout=1) as api,
-        pytest.raises(ApiUnavailableError, match="não respondeu em http://127"),
-    ):
+    api = connect("http://127.0.0.1:1", timeout=1)
+
+    with pytest.raises(ApiUnavailableError, match="não respondeu em http://127"):
         api.predict(LISTING, "pedido-42")
 
 

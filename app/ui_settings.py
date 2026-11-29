@@ -6,7 +6,13 @@ ferramentas e as mesmas camadas do pacote, mas o prefixo próprio das variáveis
 de ambiente, `LISTING_GENERATOR_`.
 """
 
-__all__ = ["LoggingSettings", "UISettings", "get_settings", "configure_logging"]
+__all__ = [
+    "LoggingSettings",
+    "SuggestionSettings",
+    "UISettings",
+    "get_settings",
+    "configure_logging",
+]
 
 import sys
 from functools import lru_cache
@@ -35,6 +41,21 @@ class LoggingSettings(BaseModel):
     format: Literal["console", "json"]
 
 
+class SuggestionSettings(BaseModel):
+    """As sugestões de melhoria: os atributos que quem anuncia controla."""
+
+    # cada atributo vira uma variação do anúncio, com uma mudança só
+    attributes: list[
+        Literal["nome", "taxa_adocao", "vacinado", "vermifugado", "castrado"]
+    ] = Field(min_length=1)
+    # o nome da variação de um anúncio sem nome: o modelo só olha se há nome
+    example_name: str = Field(min_length=1)
+    # a taxa da variação, uma fração da taxa do anúncio
+    fee_factor: float = Field(gt=0, lt=1)
+    # o ganho mínimo, em pontos percentuais, para a mudança virar sugestão
+    min_gain: float = Field(ge=0)
+
+
 class UISettings(BaseSettings):
     """Configuração do Gerador de Anúncios.
 
@@ -61,6 +82,9 @@ class UISettings(BaseSettings):
     template: FilePath
     # o score a partir do qual o anúncio está ótimo
     threshold: float = Field(gt=0, lt=1)
+    # os segundos em que o contrato e as predições ficam em cache
+    cache_ttl: int = Field(ge=0)
+    suggestions: SuggestionSettings
     logging: LoggingSettings
 
     @field_validator("template", mode="before")
