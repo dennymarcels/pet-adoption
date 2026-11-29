@@ -55,3 +55,7 @@ predict input output:
 # Serve o modelo em produção pela API, em http://127.0.0.1:8000; precisa do servidor do MLflow
 serve *options:
     uv run pet-adoption serve {{options}}
+
+# Inicia o Gerador de Anúncios em http://127.0.0.1:8501; precisa da API no ar (just serve)
+ui:
+    uv run streamlit run app/listing_generator.py
