@@ -5,6 +5,16 @@ api_url: http://127.0.0.1:8000  # a API de predição, iniciada por `just serve`
 timeout: 5  # segundos de espera por uma resposta da API
 template: configs/listing_template.j2  # o modelo de texto do anúncio
 threshold: 0.5  # a partir deste score, o anúncio está ótimo; abaixo, pode melhorar
+cache_ttl: 600  # segundos em que o contrato e as predições ficam em cache
+# as sugestões, abaixo do limiar: só nos atributos que quem anuncia controla. A
+# descrição fica de fora: a única mudança que a página faria sozinha seria
+# apagá-la, e o achado de que os anúncios sem descrição são adotados mais rápido
+# ainda pede uma decisão de produto (notebook, Seção 5.7)
+suggestions:
+  attributes: [nome, taxa_adocao, vacinado, vermifugado, castrado]
+  example_name: Amigo  # o nome da variação: o modelo só olha se há nome
+  fee_factor: 0.5  # a taxa da variação: a metade da do anúncio
+  min_gain: 1  # o ganho mínimo, em pontos percentuais, para sugerir a mudança
 logging:
   level: INFO
   format: console  # legível no terminal; em produção, json

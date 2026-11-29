@@ -1,7 +1,8 @@
 """Cliente da API de predição: o contrato do anúncio, a predição e os erros.
 
 A interface conhece a API só pelo que ela publica: os campos do anúncio vêm da
-documentação OpenAPI (`/openapi.json`), e a predição, da rota `/v1/predict`.
+documentação OpenAPI (`/openapi.json`), e as predições, das rotas `/v1/predict`,
+para um anúncio, e `/v1/predict/batch`, para um lote.
 Cada erro vira uma exceção com uma mensagem para quem usa a página.
 """
 
@@ -21,8 +22,7 @@ __all__ = [
 
 import math
 from dataclasses import dataclass
-from types import TracebackType
-from typing import Any, Literal, Self
+from typing import Any, Literal
 
 import httpx2
 import structlog
@@ -127,7 +127,7 @@ def read_contract(document: dict[str, Any]) -> list[ListingField]:
 class ApiClient:
     """Cliente da API de predição, sobre uma conexão HTTP aberta.
 
-    Use-o num bloco `with`, que fecha a conexão no fim.
+    A conexão é reaproveitada entre as requisições, enquanto o cliente existir.
     """
 
     def __init__(self, http: httpx2.Client) -> None:
@@ -137,19 +137,6 @@ class ApiClient:
             http: o cliente HTTP, com o endereço da API e o tempo limite.
         """
         self._http = http
-
-    def __enter__(self) -> Self:
-        """Devolve o próprio cliente, para o bloco `with`."""
-        return self
-
-    def __exit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> None:
-        """Fecha a conexão com a API."""
-        self._http.close()
 
     def contract(self) -> list[ListingField]:
         """Pede à API o contrato do anúncio.
@@ -196,6 +183,32 @@ class ApiClient:
             response.headers[REQUEST_ID_HEADER],
         )
 
+    def predict_batch(
+        self, listings: list[dict[str, Any]], request_id: str
+    ) -> list[float]:
+        """Pede à API a probabilidade de adoção rápida de cada anúncio, num lote.
+
+        Args:
+            listings: os anúncios, com os campos do contrato.
+            request_id: o identificador da requisição, que a API registra.
+
+        Returns:
+            A probabilidade de cada anúncio, na ordem do lote.
+
+        Raises:
+            ApiError: se a API não responder, recusar um anúncio ou responder
+                com um erro.
+        """
+        response = self._send(
+            "POST",
+            "/v1/predict/batch",
+            json={"listings": listings},
+            headers={REQUEST_ID_HEADER: request_id},
+        )
+        probabilities: list[float] = response.json()["probabilities"]
+        _logger.info("batch_computed", listings=len(listings))
+        return probabilities
+
     def _send(self, method: str, path: str, **options: Any) -> httpx2.Response:
         """Envia a requisição e traduz as falhas nas exceções da interface."""
         try:
@@ -234,6 +247,6 @@ def connect(url: str, timeout: float) -> ApiClient:
         timeout: os segundos de espera por uma resposta.
 
     Returns:
-        O cliente da API, para usar num bloco `with`.
+        O cliente da API.
     """
     return ApiClient(httpx2.Client(base_url=url, timeout=timeout))
