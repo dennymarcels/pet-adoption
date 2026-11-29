@@ -49,6 +49,13 @@ dev = [
     "seaborn>=0.13.2",
     "types-pyyaml>=6.0.12.20260906",
 ]
+ui = [
+    "httpx2>=2.13.1",
+    "jinja2>=3.1.6",
+    "pydantic-settings[yaml]>=2.16.0",
+    "streamlit>=1.66.1",
+    "structlog>=26.1.0",
+]
 
 [build-system]
 requires = ["uv_build>=0.12.22,<0.13.0"]
@@ -57,6 +64,8 @@ build-backend = "uv_build"
 [tool.uv]
 required-version = ">=0.12.22,<0.13"
 exclude-newer = "2026-10-14T23:59:59Z"
+# o grupo da interface entra no ambiente de desenvolvimento, com o dev
+default-groups = ["dev", "ui"]
 
 # as exceções à data: as versões que corrigem vulnerabilidades apontadas pela
 # varredura da integração contínua, publicadas depois dela
@@ -67,14 +76,17 @@ mlflow-skinny = "2026-10-21T23:59:59Z"
 mlflow-tracing = "2026-10-21T23:59:59Z"
 pillow = "2026-10-16T23:59:59Z"
 pyasn1 = "2026-10-27T23:59:59Z"
+# a 1.66.1 do Streamlit aceita o Pillow corrigido; a 1.66.0 o rebaixava
+streamlit = "2026-10-21T23:59:59Z"
 
 [tool.mypy]
-files = ["src", "tests"]
-# onde o mypy deve procurar os módulos: o pacote, em src, e os de tests, como o conftest.py
-mypy_path = ["src", "tests"]
+files = ["src", "tests", "app"]
+# onde o mypy deve procurar os módulos: o pacote, em src, os de tests, como o
+# conftest.py, e os da interface, em app
+mypy_path = ["src", "tests", "app"]
 # entende os modelos do Pydantic, inclusive os campos das configurações
 plugins = ["pydantic.mypy"]
-# o modo estrito, em todo o código verificado: o pacote e os testes
+# o modo estrito, em todo o código verificado: o pacote, os testes e a interface
 strict = true
 
 [[tool.mypy.overrides]]
@@ -118,8 +130,11 @@ fail_under = 97
 
 [tool.pytest.ini_options]
 # executa também os exemplos das docstrings do pacote; mede a cobertura do pacote
-addopts = "--doctest-modules --strict-markers --cov=pet_adoption --cov-report=term-missing"
+# e a da interface
+addopts = "--doctest-modules --strict-markers --cov=pet_adoption --cov=app --cov-report=term-missing"
 testpaths = ["tests", "src"]
+# os testes importam os módulos da interface pelo nome, como o Streamlit
+pythonpath = ["app"]
 # os avisos de descontinuação que o próprio MLflow emite, por recursos que ele
 # usa do SQLAlchemy e do Python, e não o projeto
 filterwarnings = ["ignore::DeprecationWarning:mlflow"]

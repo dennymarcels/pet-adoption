@@ -1,0 +1,20 @@
+{#- O anúncio de adoção do Gerador de Anúncios. As variáveis são os campos do
+    anúncio, com os nomes do contrato da API; um campo opcional não informado
+    vem como none, e a frase dele não aparece. -#}
+{%- set sexes = {"Macho": "macho", "Femea": "fêmea"} -%}
+{%- set sizes = {"Pequeno": "pequeno", "Medio": "médio", "Grande": "grande"} -%}
+{% if nome %}{{ nome }} procura um lar!{% else %}Procura-se um lar!{% endif %}
+
+{{ tipo }} {{ sexes[sexo] }}, {{ raca }}, de cor {{ cor | lower }} e porte {{ sizes[porte] }}, com {{ idade_meses | round | int }} meses.
+{%- if quantidade > 1 %} São {{ quantidade }} filhotes da mesma ninhada.{% endif %}
+{%- if vacinado == "Sim" %} Vacinação em dia.{% endif %}
+{%- if vermifugado == "Sim" %} Vermifugação em dia.{% endif %}
+{%- if castrado == "Sim" %} Castração feita.{% endif %}
+{%- if taxa_adocao is not none %}
+  {%- if taxa_adocao > 0 %} Taxa de adoção: R$ {{ "%.2f" | format(taxa_adocao) | replace(".", ",") }}.
+  {%- else %} Adoção sem taxa.{% endif %}
+{%- endif %}
+{%- if descricao %}
+
+{{ descricao }}
+{%- endif %}

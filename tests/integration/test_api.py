@@ -7,21 +7,16 @@ from typing import Any
 import pandas as pd
 import pytest
 import structlog
-from conftest import VALID_LISTING, ListingFactory
+from conftest import VALID_LISTING
 from fastapi.testclient import TestClient
-from mlflow import MlflowClient
 from mlflow.exceptions import MlflowException
 from structlog.testing import capture_logs
 
 from pet_adoption import __version__
-from pet_adoption.config import ExperimentSettings, get_settings
 from pet_adoption.data.extract import load_listings
 from pet_adoption.features.columns import INPUT_COLUMNS
-from pet_adoption.models.persist import save_experiment, save_model
-from pet_adoption.models.registry import log_evaluation
-from pet_adoption.models.train import train
 from pet_adoption.serving.api import REQUEST_ID_HEADER, create_app
-from pet_adoption.serving.inference import InferenceModel, load_inference_model
+from pet_adoption.serving.inference import InferenceModel
 from pet_adoption.serving.schemas import MAX_BATCH_SIZE
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow]
@@ -32,50 +27,6 @@ CONTEXT = [structlog.contextvars.merge_contextvars]
 # o anúncio válido, só com os campos do contrato de entrada
 LISTING = {column: VALID_LISTING[column] for column in INPUT_COLUMNS}
 OPTIONAL = ["nome", "vacinado", "vermifugado", "castrado", "taxa_adocao", "descricao"]
-
-
-@pytest.fixture
-def registered(
-    experiment: ExperimentSettings,
-    make_prepared_data: ListingFactory,
-    mlflow_uri: str,
-    tmp_path: Path,
-) -> None:
-    """Um modelo registrado pela etapa `evaluate`, com o alias `@challenger`.
-
-    Parte dos anúncios do treino não diz a vacinação: o modelo aprende o que
-    fazer com o campo ausente.
-    """
-    data = make_prepared_data(
-        *[{"porte": "Pequeno", "adotado_rapido": "Sim"}] * 15,
-        *[{"porte": "Grande", "adotado_rapido": "Nao", "vacinado": None}] * 15,
-    )
-    model = train(data, experiment)
-    model_path = tmp_path / "model.skops"
-    save_model(model, model_path)
-    save_experiment(experiment, model_path.with_suffix(".yaml"))
-    log_evaluation(
-        get_settings().mlflow,
-        model,
-        {"roc_auc": 0.7},
-        data,
-        model_path=model_path,
-        data_path=model_path,
-    )
-
-
-@pytest.fixture
-def champion(registered: None, mlflow_uri: str) -> InferenceModel:
-    """O modelo registrado, promovido a `@champion`, como a API o carrega."""
-    MlflowClient(mlflow_uri).set_registered_model_alias("pet-adoption", "champion", "1")
-    return load_inference_model(mlflow_uri, "pet-adoption")
-
-
-@pytest.fixture
-def client(champion: InferenceModel) -> Iterator[TestClient]:
-    """A API no ar, com o modelo carregado na inicialização."""
-    with TestClient(create_app()) as client:
-        yield client
 
 
 @pytest.mark.parametrize(

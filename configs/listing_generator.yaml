@@ -1,0 +1,10 @@
+# Configuração do Gerador de Anúncios, a interface em app/, versionada. Caminhos
+# relativos à raiz do repositório. Cada valor pode ser sobrescrito pelo .env ou
+# por uma variável de ambiente (prefixo LISTING_GENERATOR_, grupos separados por __).
+api_url: http://127.0.0.1:8000  # a API de predição, iniciada por `just serve`
+timeout: 5  # segundos de espera por uma resposta da API
+template: configs/listing_template.j2  # o modelo de texto do anúncio
+threshold: 0.5  # a partir deste score, o anúncio está ótimo; abaixo, pode melhorar
+logging:
+  level: INFO
+  format: console  # legível no terminal; em produção, json
