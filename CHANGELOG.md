@@ -6,6 +6,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 <!-- versões -->
 
+## [0.18.0](../../compare/v0.17.0...v0.18.0) - 2026-11-29
+
+### Adicionado
+
+- Gera o anúncio e o score num formulário com o Streamlit.
+
 ## [0.17.0](../../compare/v0.16.0...v0.17.0) - 2026-11-25
 
 ### Adicionado
