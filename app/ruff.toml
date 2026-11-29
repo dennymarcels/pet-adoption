@@ -1,0 +1,14 @@
+# O Ruff da interface: as regras do projeto e a separação entre a interface e o
+# modelo. A interface só fala com a API, por HTTP: nunca importa o pacote nem as
+# bibliotecas do modelo, que nem estão no grupo de dependências dela.
+extend = "../pyproject.toml"
+# os módulos desta pasta são do projeto: na ordem dos imports, depois dos de fora
+src = ["."]
+
+[lint]
+extend-select = ["TID251"]
+
+[lint.flake8-tidy-imports.banned-api]
+"pet_adoption".msg = "A interface só fala com a API, por HTTP."
+"sklearn".msg = "A interface não usa o modelo: ela chama a API."
+"mlflow".msg = "A interface não usa o registro: ela chama a API."

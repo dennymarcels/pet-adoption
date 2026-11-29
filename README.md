@@ -12,7 +12,7 @@ Requer o [uv](https://docs.astral.sh/uv/). Clone este repositório e, na pasta d
 uv sync --all-extras
 ```
 
-O uv instala a versão do Python indicada em `.python-version`, cria o ambiente virtual na pasta `.venv` e instala o projeto e as dependências, nas versões travadas no `uv.lock`. A opção `--all-extras` instala também as funcionalidades opcionais do pacote, como a API de predição (o extra `serving`).
+O uv instala a versão do Python indicada em `.python-version`, cria o ambiente virtual na pasta `.venv` e instala o projeto e as dependências, nas versões travadas no `uv.lock`, com os grupos do desenvolvimento (`dev`) e do Gerador de Anúncios (`ui`). A opção `--all-extras` instala também as funcionalidades opcionais do pacote, como a API de predição (o extra `serving`).
 
 Em seguida, baixe os dados, que ficam fora do Git (seção "Dados"):
 
