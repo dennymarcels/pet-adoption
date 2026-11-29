@@ -74,9 +74,23 @@ A rota `POST /v1/predict/batch` recebe um lote de até 100 anúncios, no campo `
 
 As sondas de saúde ficam fora da versão do contrato e da documentação: `GET /health/live` responde enquanto o processo atende, e `GET /health/ready`, quando o modelo está carregado, com a versão dele, ou com o código 503, quando não está. Cada requisição recebe um identificador, devolvido no cabeçalho `X-Request-ID` da resposta e presente em todos os registros dela, com uma linha por requisição (o método, o caminho, o código e a duração); quem chama pode mandar o próprio identificador no mesmo cabeçalho, com até 64 letras, números e hífens. Um erro inesperado é registrado com o identificador e respondido com o código 500, sem os detalhes internos.
 
+## Gerador de Anúncios
+
+O Gerador de Anúncios é uma página web, feita com o [Streamlit](https://streamlit.io/), para quem anuncia um pet para adoção: preenche os dados do anúncio e recebe o anúncio pronto para publicar, a chance de adoção em até 30 dias e uma orientação. A página só fala com a API, por HTTP: fica em `app/`, fora do pacote, com o grupo de dependências `ui`, sem as bibliotecas do modelo. Ela precisa da API no ar, e a API, do servidor do MLflow: são 3 terminais, cada um com um processo.
+
+```bash
+uv run just mlflow  # terminal 1: o servidor do MLflow
+uv run just serve   # terminal 2: a API
+uv run just ui      # terminal 3: o Gerador de Anúncios
+```
+
+A página fica em http://127.0.0.1:8501. O formulário é montado com o contrato da API (as categorias e os limites, da documentação `/openapi.json`), e a validação é a dela: um anúncio recusado volta ao formulário com o motivo. A descrição que a pessoa escreve segue para a API; o anúncio é gerado pelo modelo de texto `configs/listing_template.j2`, com os dados e a descrição. A partir do limiar da configuração (0,5), a página diz "Está ótimo!"; abaixo dele, "Pode melhorar!". Cada envio leva um identificador, no cabeçalho `X-Request-ID`, que aparece na página e nos registros da interface e da API.
+
+A configuração da página fica em `configs/listing_generator.yaml`: a URL da API, o tempo limite das chamadas, o modelo de texto, o limiar e os registros. Como a do pacote, ela pode ser sobrescrita pelo `.env` ou por variáveis de ambiente, com o prefixo `LISTING_GENERATOR_`, como `LISTING_GENERATOR_API_URL`. A do servidor do Streamlit fica em `.streamlit/config.toml`: a página só atende nesta máquina, sem abrir o navegador e sem o envio de dados de uso.
+
 ## Testes
 
-A suíte fica em `tests/`: testes de unidade em `tests/unit/`, de integração e de ponta a ponta em `tests/integration/`, os testes do modelo treinado em `tests/model/` e o teste de regressão, que compara o pipeline com as saídas do notebook, em `tests/characterization/`. Rode tudo, com a medição da cobertura, com `uv run just test`; a suíte falha se a cobertura do pacote ficar abaixo do limite. No dia a dia, `uv run just test-fast` roda só os testes rápidos, sem a cobertura; um hook do pre-commit os roda antes de cada push. Os testes do modelo rodam depois do treino, sobre o candidato do registro e os anúncios preparados, com o servidor do MLflow ligado: `uv run just train`, que roda o pipeline, e, em seguida, `uv run just test-model`, que a receita `promote` também roda.
+A suíte fica em `tests/`: testes de unidade em `tests/unit/`, de integração e de ponta a ponta em `tests/integration/`, os testes do modelo treinado em `tests/model/`, o teste de regressão, que compara o pipeline com as saídas do notebook, em `tests/characterization/`, e os do Gerador de Anúncios em `tests/ui/`, com a página executada pelo testador do Streamlit e a API de verdade. Rode tudo, com a medição da cobertura, com `uv run just test`; a suíte falha se a cobertura do pacote e da interface ficar abaixo do limite. No dia a dia, `uv run just test-fast` roda só os testes rápidos, sem a cobertura; um hook do pre-commit os roda antes de cada push. Os testes do modelo rodam depois do treino, sobre o candidato do registro e os anúncios preparados, com o servidor do MLflow ligado: `uv run just train`, que roda o pipeline, e, em seguida, `uv run just test-model`, que a receita `promote` também roda.
 
 ## Configuração
 

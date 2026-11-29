@@ -1,0 +1,149 @@
+"""Testes da página do Gerador de Anúncios, com o testador oficial do Streamlit.
+
+A página chama a API de verdade, com o modelo do registro temporário: o cliente
+da interface usa o cliente de testes da API, que é um cliente do `httpx2`.
+"""
+
+from contextlib import nullcontext
+from pathlib import Path
+from typing import Any
+
+import api_client
+import pytest
+import structlog
+import ui_settings
+from api_client import ApiClient
+from fastapi.testclient import TestClient
+from streamlit.testing.v1 import AppTest
+from streamlit.testing.v1.element_tree import Widget
+from structlog.testing import capture_logs
+
+pytestmark = [pytest.mark.integration, pytest.mark.slow]
+
+PAGE = Path(__file__).parents[2] / "app" / "listing_generator.py"
+
+# o anúncio preenchido nos testes; os campos que faltam ficam como a página os
+# mostra: as categorias na primeira opção, os números no mínimo, os opcionais
+# em branco
+FILLED = {
+    "raca": "Vira-lata",
+    "cor": "Caramelo",
+    "idade_meses": 4.0,
+    "nome": "Rex",
+    "vacinado": "Sim",
+}
+
+
+@pytest.fixture
+def page(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> AppTest:
+    """A página aberta, com a API do teste no lugar da do servidor."""
+    monkeypatch.setattr(
+        api_client, "connect", lambda url, timeout: nullcontext(ApiClient(client))
+    )
+    return AppTest.from_file(str(PAGE), default_timeout=30).run()
+
+
+def submit(page: AppTest, changes: dict[str, Any]) -> AppTest:
+    """Preenche o formulário com as mudanças e o envia."""
+    widgets = {node.key: node for node in page.main if isinstance(node, Widget)}
+    for name, value in changes.items():
+        widgets[name].set_value(value)
+    page.button[0].click()
+    return page.run()
+
+
+def listing_of(changes: dict[str, Any]) -> dict[str, Any]:
+    """O anúncio que a página manda à API com as mudanças."""
+    return {
+        "tipo": "Cachorro",
+        "raca": "",
+        "cor": "",
+        "porte": "Pequeno",
+        "sexo": "Femea",
+        "idade_meses": 0.0,
+        "nome": None,
+        "vacinado": None,
+        "vermifugado": None,
+        "castrado": None,
+        "taxa_adocao": None,
+        "quantidade": 1,
+        "descricao": None,
+    } | changes
+
+
+def test_form_has_the_fields_of_the_contract(page: AppTest) -> None:
+    assert [box.key for box in page.selectbox] == [
+        "tipo",
+        "porte",
+        "sexo",
+        "vacinado",
+        "vermifugado",
+        "castrado",
+    ]
+    assert page.selectbox(key="porte").options == ["Pequeno", "Médio", "Grande"]
+    assert page.selectbox(key="vacinado").options == ["Não informado", "Sim", "Não"]
+    assert page.number_input(key="idade_meses").max == 998
+    assert page.metric == []
+
+
+# o modelo do teste aprendeu que o porte pequeno é adotado rápido, e o grande,
+# sem a vacinação informada, não
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"porte": "Pequeno"}, "Está ótimo!"),
+        ({"porte": "Grande", "vacinado": None}, "Pode melhorar!"),
+    ],
+    ids=["good", "weak"],
+)
+def test_score_is_the_one_of_the_api_with_the_message(
+    page: AppTest, client: TestClient, change: dict[str, Any], message: str
+) -> None:
+    changes = FILLED | change
+    expected = client.post("/v1/predict", json=listing_of(changes)).json()
+
+    submit(page, changes)
+
+    assert page.metric[0].value == f"{expected['probability']:.0%}"
+    (alert,) = [node.value for node in page.success] + [
+        node.value for node in page.warning
+    ]
+    assert alert.startswith(message)
+    assert page.code[0].value.startswith("Rex procura um lar!")
+
+
+def test_interface_and_api_log_the_same_identifier(
+    page: AppTest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # os registros capturados, e não os configurados pela página
+    monkeypatch.setattr(ui_settings, "configure_logging", lambda settings: None)
+
+    with capture_logs([structlog.contextvars.merge_contextvars]) as logs:
+        submit(page, FILLED)
+
+    (score,) = [log for log in logs if log["event"] == "score_computed"]
+    (line,) = [
+        log
+        for log in logs
+        if log["event"] == "request_handled" and log["path"] == "/v1/predict"
+    ]
+    assert score["request_id"] == line["request_id"]
+    assert score["request_id"] in page.caption[0].value
+
+
+def test_litter_of_adults_is_rejected_by_the_api(page: AppTest) -> None:
+    submit(page, FILLED | {"quantidade": 3, "idade_meses": 24.0})
+
+    assert "mais de um animal" in page.error[0].value
+    assert page.metric == []
+
+
+def test_page_without_the_api_shows_the_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("LISTING_GENERATOR_API_URL", "http://127.0.0.1:1")
+
+    page = AppTest.from_file(str(PAGE), default_timeout=30).run()
+
+    assert "A API não respondeu em http://127.0.0.1:1" in page.error[0].value
+    assert page.selectbox == []
