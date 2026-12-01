@@ -3,7 +3,7 @@
 A página só fala com a API de predição, por HTTP: monta o formulário com o
 contrato da API, gera o anúncio pelo modelo de texto e mostra a chance de
 adoção em até 30 dias, com uma orientação e, quando a chance é baixa, as
-sugestões de melhoria. Inicie-a com `uv run just ui`.
+sugestões de melhoria. Inicie-a com `uv run just up`.
 
 O Streamlit executa este arquivo de cima a baixo a cada interação.
 """

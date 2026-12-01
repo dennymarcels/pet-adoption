@@ -1,5 +1,5 @@
 # Configuração do servidor do Streamlit, que ele procura na pasta em que é
-# executado: a raiz do repositório, pela receita `just ui`.
+# executado: a raiz do repositório, também no container.
 
 [browser]
 # sem o envio de dados de uso, como o MLflow (justfile)

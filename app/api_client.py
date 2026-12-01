@@ -217,7 +217,7 @@ class ApiClient:
             _logger.warning("api_call_failed", path=path, error=type(error).__name__)
             raise ApiUnavailableError(
                 f"A API não respondeu em {self._http.base_url}. "
-                "Ela está no ar? (`just serve`)"
+                "Ela está no ar? (`just up`)"
             ) from error
         if response.is_success:
             return response

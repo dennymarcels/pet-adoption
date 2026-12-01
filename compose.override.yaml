@@ -1,0 +1,17 @@
+# O desenvolvimento local: o `docker compose` lê este arquivo junto do
+# compose.yaml, sem o -f. O código desta máquina fica montado nos containers, só
+# para leitura, e a API e a página recarregam quando ele muda. Para subir só a
+# base, como em outro ambiente: docker compose -f compose.yaml up
+services:
+  api:
+    # o código sobre o da imagem: a instalação editável o encontra no mesmo lugar
+    volumes:
+      - ./src:/app/src:ro
+    command: ["pet-adoption", "serve", "--host", "0.0.0.0", "--reload"]
+
+  ui:
+    volumes:
+      - ./app:/app/app:ro
+    environment:
+      # a página roda de novo quando o código muda, sem esperar o clique
+      STREAMLIT_SERVER_RUN_ON_SAVE: "true"

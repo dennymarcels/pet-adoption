@@ -38,7 +38,7 @@ def model() -> Pipeline:
         )
     except MlflowException as error:
         pytest.skip(
-            f"Sem o candidato no registro: rode `just mlflow` e `just train` ({error})"
+            f"Sem o candidato no registro: rode `just up` e `just train` ({error})"
         )
     return model
 
