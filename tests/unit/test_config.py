@@ -59,6 +59,17 @@ def test_mlflow_address_comes_from_the_environment(
     assert settings.mlflow.experiment == "pet-adoption"
 
 
+def test_log_file_is_optional_and_relative_to_the_root(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert get_settings().logging.file is None
+
+    get_settings.cache_clear()
+    monkeypatch.setenv("PET_ADOPTION_LOGGING__FILE", "logs/api.log")
+    root = Path(__file__).resolve().parents[2]
+    assert get_settings().logging.file == root / "logs" / "api.log"
+
+
 def test_dotenv_ignores_variables_without_the_prefix(env_file: Path) -> None:
     env_file.write_text(
         "COMPOSE_PROJECT_NAME=pet-adoption\nPET_ADOPTION_LOGGING__LEVEL=DEBUG\n"

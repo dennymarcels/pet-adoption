@@ -180,6 +180,8 @@ Na preparação dos dados, os anúncios são validados por schemas do Pandera, e
 
 Os comandos registram o que acontece na saída de erro, e o resultado, como as métricas da avaliação, na saída padrão. O nível mínimo e o formato ficam no grupo `logging` do `configs/base.yaml`: `console`, legível no terminal, ou `json`, uma linha por evento, para ferramentas de observabilidade. Para ver os detalhes de uma execução, use `PET_ADOPTION_LOGGING__LEVEL=DEBUG`.
 
+Com o campo `file` do grupo `logging` preenchido, como `PET_ADOPTION_LOGGING__FILE=logs/pet-adoption.log`, os registros também vão para esse arquivo, sempre em JSON, qualquer que seja o formato da saída de erro, com rotação por tamanho: ao passar de `max_bytes`, o arquivo passa a `pet-adoption.log.1`, e um novo começa; ficam guardados `backups` arquivos antigos. A pasta `logs/` fica fora do Git. No ambiente local com o Docker Compose, a API grava em `logs/api.log`, no volume `logs`, que sobrevive à troca do container: `docker compose exec api tail /app/logs/api.log` mostra as últimas linhas.
+
 ## Saiba mais
 
 - [Registro de mudanças](CHANGELOG.md)
