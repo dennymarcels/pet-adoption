@@ -1,7 +1,7 @@
 # Integração contínua: a cada pull request e, chamada pelo release, a cada push
 # na main, os hooks do pre-commit, a suíte nas versões do Python que o projeto
-# aceita, a varredura de vulnerabilidades das dependências e o título do pull
-# request; toda semana, só a varredura.
+# aceita, a varredura de vulnerabilidades das dependências, a construção e a
+# varredura das imagens e o título do pull request; toda semana, só as varreduras.
 name: CI
 
 on:
@@ -10,7 +10,7 @@ on:
     types: [opened, synchronize, reopened, edited]
   # chamada pelo release.yml, a cada push na main
   workflow_call:
-  # toda segunda-feira, às 6h (UTC), só a varredura de vulnerabilidades: a
+  # toda segunda-feira, às 6h (UTC), só as varreduras de vulnerabilidades: a
   # base cresce todo dia, e uma vulnerabilidade nova aparece mesmo sem nenhum
   # pull request
   schedule:
@@ -97,12 +97,53 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
 
+  images:
+    name: Imagem (${{ matrix.image }})
+    runs-on: ubuntu-26.04
+    strategy:
+      matrix:
+        include:
+          # a API não sobe sem o servidor do MLflow: o teste importa o módulo dela
+          - image: api
+            smoke: python -c "import pet_adoption.serving.api"
+          - image: ui
+            smoke: python -c "import streamlit"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # constrói a imagem, sem publicá-la, e a carrega no Docker do runner; as
+      # camadas ficam no cache do GitHub Actions, uma entrada por imagem
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/${{ matrix.image }}.Dockerfile
+          tags: pet-adoption-${{ matrix.image }}:ci
+          load: true
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+          # no agendamento, sem o cache: as correções do Debian publicadas na
+          # semana entram na imagem, e no cache, para os próximos pull requests
+          no-cache: ${{ github.event_name == 'schedule' }}
+      - name: Teste de fumaça
+        run: docker run --rm pet-adoption-${{ matrix.image }}:ci ${{ matrix.smoke }}
+      # o sistema da imagem base e os pacotes instalados, com as regras da
+      # varredura das dependências
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.76.2
+          scan-type: image
+          image-ref: pet-adoption-${{ matrix.image }}:ci
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
   # a única verificação exigida pela proteção da main: resume as outras (um job
   # pulado, como no agendamento, não barra)
   ci-result:
     name: Integração contínua
     if: always()
-    needs: [quality, tests, vulnerabilities]
+    needs: [quality, tests, vulnerabilities, images]
     runs-on: ubuntu-26.04
     steps:
       - name: Barra se algum job falhou ou foi cancelado

@@ -3,7 +3,9 @@
 # banco, um modelo) não vai para a imagem por descuido.
 *
 !src/
+!app/
 !configs/
+!.streamlit/
 !pyproject.toml
 !uv.lock
 !README.md
