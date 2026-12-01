@@ -45,6 +45,9 @@ RUN groupadd --system --gid 999 app \
 
 # o ambiente e o código pertencem ao root: o processo os lê, mas não os altera
 COPY --from=builder /app /app
+# a pasta dos registros em arquivo, a única do usuário app: o volume montado
+# nela nasce com o mesmo dono
+RUN mkdir /app/logs && chown app:app /app/logs
 WORKDIR /app
 ENV PATH="/app/.venv/bin:$PATH"
 # o cliente do MLflow sem enviar dados de uso, com os registros no formato do

@@ -59,9 +59,14 @@ services:
       PET_ADOPTION_MLFLOW__TRACKING_URI: http://mlflow:5000
       # uma linha JSON por evento, para quem coleta os registros
       PET_ADOPTION_LOGGING__FORMAT: json
+      # também num arquivo, com rotação, no volume logs
+      PET_ADOPTION_LOGGING__FILE: logs/api.log
       # poucas novas tentativas de uma requisição ao MLflow, como no justfile
       MLFLOW_HTTP_REQUEST_MAX_RETRIES: "2"
       MLFLOW_HTTP_REQUEST_TIMEOUT: "10"
+    # os registros em arquivo sobrevivem à troca do container
+    volumes:
+      - logs:/app/logs
     ports:
       - 127.0.0.1:8000:8000
     # a API carrega o modelo do registro ao subir: espera o servidor saudável
@@ -90,3 +95,7 @@ services:
       api:
         condition: service_healthy
     logging: *logging
+
+volumes:
+  # os arquivos dos registros da API
+  logs:

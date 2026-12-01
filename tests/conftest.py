@@ -119,6 +119,9 @@ def fresh_logging() -> Iterator[None]:
     MLflow, também passaria de um teste ao seguinte.
     """
     yield
+    # fecha os arquivos que um teste abriu, como o dos registros com rotação
+    for handler in logging.getLogger().handlers:
+        handler.close()
     logging.getLogger().handlers.clear()
     structlog.reset_defaults()
     structlog.contextvars.clear_contextvars()
