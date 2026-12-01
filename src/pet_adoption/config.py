@@ -63,6 +63,23 @@ class LoggingSettings(BaseModel):
     level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
     # console: legível no terminal; json: uma linha por evento, para máquinas
     format: Literal["console", "json"]
+    # o arquivo dos registros, além da saída de erro, sempre em JSON; sem ele
+    # (null), só a saída de erro
+    file: Path | None
+    # o tamanho, em bytes, a partir do qual o arquivo roda: ele passa a ser o
+    # primeiro dos antigos, e um novo começa
+    max_bytes: int = Field(gt=0)
+    # quantos arquivos antigos ficam guardados; o mais velho é apagado
+    backups: int = Field(ge=1)
+
+    @field_validator("file", mode="before")
+    @classmethod
+    def resolve_from_root(cls, value: str | Path | None) -> Path | None:
+        """Interpreta o caminho relativo a partir da raiz do repositório."""
+        if value is None:
+            return None
+        path = Path(value)
+        return path if path.is_absolute() else _PROJECT_ROOT / path
 
 
 class MlflowSettings(BaseModel):
