@@ -1,0 +1,12 @@
+# O contexto da construção das imagens: tudo fica de fora, menos o que elas usam.
+# Uma lista do que entra, e não do que sai: um arquivo novo na raiz (o .env, um
+# banco, um modelo) não vai para a imagem por descuido.
+*
+!src/
+!configs/
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+# o bytecode da máquina: a imagem compila o seu
+**/__pycache__/
