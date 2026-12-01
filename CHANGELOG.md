@@ -6,6 +6,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 <!-- versões -->
 
+## [0.20.0](../../compare/v0.19.0...v0.20.0) - 2026-12-01
+
+### Adicionado
+
+- Grava os registros num arquivo, com rotação.
+
 ## [0.19.0](../../compare/v0.18.0...v0.19.0) - 2026-11-29
 
 ### Adicionado
