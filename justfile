@@ -32,13 +32,9 @@ test-fast:
 test-model:
     uv run pytest -m model --no-cov
 
-# Prepara os dados, treina e avalia o modelo pelo pipeline do DVC; precisa do servidor do MLflow
+# Prepara os dados, treina e avalia o modelo pelo pipeline do DVC; precisa do servidor do MLflow (just up)
 train:
     uv run dvc repro
-
-# Inicia o servidor do MLflow em http://127.0.0.1:5000, com o banco em mlflow.db
-mlflow:
-    uv run mlflow server --backend-store-uri sqlite:///mlflow.db
 
 # Testa o candidato e, se ele passar, o promove a @champion pela regra de seleção
 promote: test-model
@@ -52,10 +48,14 @@ tune:
 predict input output:
     uv run pet-adoption predict {{input}} {{output}}
 
-# Serve o modelo em produção pela API, em http://127.0.0.1:8000; precisa do servidor do MLflow
-serve *options:
-    uv run pet-adoption serve {{options}}
+# Sobe o ambiente local pelo Docker Compose, com os perfis do .env, e espera os serviços saudáveis
+up:
+    docker compose up --build --detach --wait
 
-# Inicia o Gerador de Anúncios em http://127.0.0.1:8501; precisa da API no ar (just serve)
-ui:
-    uv run streamlit run app/listing_generator.py
+# Para e remove os containers do ambiente local
+down:
+    docker compose down
+
+# Acompanha os registros dos containers, de todos ou dos serviços indicados
+logs *services:
+    docker compose logs --follow {{services}}

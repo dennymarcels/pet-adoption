@@ -22,13 +22,13 @@ uv run dvc pull
 
 ## Execução
 
-O pipeline registra cada avaliação no servidor do MLflow: inicie-o num terminal à parte e deixe-o ligado (seção "Rastreamento"):
+O pipeline registra cada avaliação no servidor do MLflow: suba o ambiente local, com o servidor, pelo Docker Compose (seção "Ambiente local com o Docker Compose"):
 
 ```bash
-uv run just mlflow
+uv run just up
 ```
 
-Em outro terminal, prepare os dados, treine e avalie o modelo pelo pipeline do DVC, promova-o (seção "Rastreamento") e calcule as probabilidades de adoção rápida dos anúncios de um CSV com o modelo em produção:
+Em seguida, prepare os dados, treine e avalie o modelo pelo pipeline do DVC, promova-o (seção "Rastreamento") e calcule as probabilidades de adoção rápida dos anúncios de um CSV com o modelo em produção:
 
 ```bash
 uv run just train
@@ -55,11 +55,7 @@ O notebook de prova de conceito, em `notebooks/pet_adoption_poc.ipynb`, usa as f
 
 ## API
 
-A API serve o modelo em produção, o `@champion` do registro, por HTTP, com o [FastAPI](https://fastapi.tiangolo.com/). Ela é uma funcionalidade opcional do pacote, o extra `serving`. Com o servidor do MLflow ligado, inicie-a:
-
-```bash
-uv run just serve
-```
+A API serve o modelo em produção, o `@champion` do registro, por HTTP, com o [FastAPI](https://fastapi.tiangolo.com/). Ela é uma funcionalidade opcional do pacote, o extra `serving`, e sobe com o ambiente local (`uv run just up`), num container; fora dele, com o servidor do MLflow ligado, o comando é `uv run pet-adoption serve`.
 
 A documentação interativa fica em http://127.0.0.1:8000/docs. A rota `POST /v1/predict` recebe um anúncio e devolve a probabilidade de adoção em até 30 dias, com a versão do modelo e a do pacote que responderam:
 
@@ -70,19 +66,13 @@ curl -X POST http://127.0.0.1:8000/v1/predict \
        "sexo": "Macho", "idade_meses": 4, "quantidade": 1}'
 ```
 
-A rota `POST /v1/predict/batch` recebe um lote de até 100 anúncios, no campo `listings`. O anúncio é validado antes do modelo, com as categorias e os limites do domínio, em `src/pet_adoption/serving/schemas.py`: um valor fora deles, ou um campo que o contrato não conhece, é recusado com o código 422, que diz o campo e o motivo. O modelo é carregado uma vez, quando a API sobe: sem o `@champion`, ela não sobe. A opção `--reload` (`uv run just serve --reload`) reinicia a API quando o código muda, no desenvolvimento.
+A rota `POST /v1/predict/batch` recebe um lote de até 100 anúncios, no campo `listings`. O anúncio é validado antes do modelo, com as categorias e os limites do domínio, em `src/pet_adoption/serving/schemas.py`: um valor fora deles, ou um campo que o contrato não conhece, é recusado com o código 422, que diz o campo e o motivo. O modelo é carregado uma vez, quando a API sobe: sem o `@champion`, ela não sobe. A opção `--reload` (`uv run pet-adoption serve --reload`) reinicia a API quando o código muda, no desenvolvimento.
 
 As sondas de saúde ficam fora da versão do contrato e da documentação: `GET /health/live` responde enquanto o processo atende, e `GET /health/ready`, quando o modelo está carregado, com a versão dele, ou com o código 503, quando não está. Cada requisição recebe um identificador, devolvido no cabeçalho `X-Request-ID` da resposta e presente em todos os registros dela, com uma linha por requisição (o método, o caminho, o código e a duração); quem chama pode mandar o próprio identificador no mesmo cabeçalho, com até 64 letras, números e hífens. Um erro inesperado é registrado com o identificador e respondido com o código 500, sem os detalhes internos.
 
 ## Gerador de Anúncios
 
-O Gerador de Anúncios é uma página web, feita com o [Streamlit](https://streamlit.io/), para quem anuncia um pet para adoção: preenche os dados do anúncio e recebe o anúncio pronto para publicar, a chance de adoção em até 30 dias e uma orientação. A página só fala com a API, por HTTP: fica em `app/`, fora do pacote, com o grupo de dependências `ui`, sem as bibliotecas do modelo. Ela precisa da API no ar, e a API, do servidor do MLflow: são 3 terminais, cada um com um processo.
-
-```bash
-uv run just mlflow  # terminal 1: o servidor do MLflow
-uv run just serve   # terminal 2: a API
-uv run just ui      # terminal 3: o Gerador de Anúncios
-```
+O Gerador de Anúncios é uma página web, feita com o [Streamlit](https://streamlit.io/), para quem anuncia um pet para adoção: preenche os dados do anúncio e recebe o anúncio pronto para publicar, a chance de adoção em até 30 dias e uma orientação. A página só fala com a API, por HTTP: fica em `app/`, fora do pacote, com o grupo de dependências `ui`, sem as bibliotecas do modelo. Ela precisa da API no ar, e a API, do servidor do MLflow: os 3 sobem juntos com o `uv run just up` (seção "Ambiente local com o Docker Compose").
 
 A página fica em http://127.0.0.1:8501. O formulário é montado com o contrato da API (as categorias e os limites, da documentação `/openapi.json`), e a validação é a dela: um anúncio recusado volta ao formulário com o motivo. A descrição que a pessoa escreve segue para a API; o anúncio é gerado pelo modelo de texto `configs/listing_template.j2`, com os dados e a descrição. A partir do limiar da configuração (0,5), a página diz "Está ótimo!"; abaixo dele, "Pode melhorar!", com as sugestões de melhoria. Cada envio leva um identificador, no cabeçalho `X-Request-ID`, que aparece na página e nos registros da interface e da API.
 
@@ -106,7 +96,7 @@ A imagem tem o Python, o projeto com o extra `serving` e o `configs/`, sem os gr
 docker run --rm --network host pet-adoption-api
 ```
 
-A API fica em http://127.0.0.1:8000, como com o `just serve`. O `docker ps` mostra o estado de saúde do container, pela sonda `/health/ready`: `healthy` quando o modelo está carregado.
+A API fica em http://127.0.0.1:8000. O `docker ps` mostra o estado de saúde do container, pela sonda `/health/ready`: `healthy` quando o modelo está carregado.
 
 O Gerador de Anúncios tem a imagem dele, a partir do `docker/ui.Dockerfile`, só com o grupo `ui`, sem o projeto e sem as bibliotecas do modelo:
 
@@ -115,6 +105,22 @@ docker build -f docker/ui.Dockerfile -t pet-adoption-ui .
 ```
 
 No container, a página atende na rede dele, pela variável `STREAMLIT_SERVER_ADDRESS`, e não só no `127.0.0.1`, como fixa o `.streamlit/config.toml`. A integração contínua constrói as 2 imagens a cada pull request, confere que cada uma roda e as varre, com o sistema da imagem base e os pacotes instalados. As decisões estão no [ADR 0017](docs/adr/0017-container-images.md).
+
+## Ambiente local com o Docker Compose
+
+O servidor do MLflow, a API e o Gerador de Anúncios sobem juntos, cada um num container, pelo [Docker Compose](https://docs.docker.com/compose/), descritos no `compose.yaml`. Copie o `.env.example` para `.env` (seção "Configuração"): a variável `COMPOSE_PROFILES` diz os perfis que sobem, `app` (a API e o Gerador de Anúncios) e `mlops` (o servidor do MLflow). Depois:
+
+```bash
+uv run just up
+```
+
+A receita constrói as imagens, sobe os containers e espera cada um ficar saudável, na ordem: o servidor do MLflow, a API, que carrega o modelo dele, e o Gerador de Anúncios, que monta o formulário com o contrato da API. As páginas ficam em http://127.0.0.1:5000 (o MLflow), http://127.0.0.1:8000/docs (a API) e http://127.0.0.1:8501 (o Gerador de Anúncios), só nesta máquina. Na rede do Compose, cada serviço encontra o outro pelo nome: a API chama `http://mlflow:5000`, e a página, `http://api:8000`. O servidor do MLflow usa o registro da raiz do repositório, o `mlflow.db` e o `mlartifacts/`; o treino, a promoção e os testes continuam nesta máquina, com o uv, e chegam a ele em `127.0.0.1:5000`.
+
+Num registro vazio, como o de um clone novo, a API não sobe sem o `@champion`, e o `uv run just up` para nela, com o servidor do MLflow no ar: treine e promova o modelo (`uv run just train` e `uv run just promote`) e suba de novo, com `uv run just down` e `uv run just up`.
+
+O `docker compose ps` mostra os containers e a saúde de cada um; `uv run just logs` acompanha os registros de todos, e `uv run just logs api`, os de um serviço; `uv run just down` para e remove os containers. O Docker guarda os registros de cada container com limite de tamanho (o bloco `x-logging` do `compose.yaml`).
+
+As variáveis de cada container ficam no `compose.yaml`, como os endereços da rede do Compose, e valem sobre o `.env`, que os containers também recebem. O `compose.override.yaml`, lido junto do `compose.yaml`, é o do desenvolvimento: o código desta máquina (`src/` e `app/`) fica montado nos containers, e a API e a página recarregam quando ele muda, sem construir as imagens de novo. Para subir só a base, como em outro ambiente, use `docker compose -f compose.yaml up`. As decisões estão no [ADR 0018](docs/adr/0018-local-environment-with-compose.md).
 
 ## Testes
 
@@ -144,7 +150,7 @@ Os dados ficam fora do Git, versionados pelo [DVC](https://dvc.org/): o Git guar
 
 ## Rastreamento
 
-As avaliações ficam no [MLflow](https://mlflow.org/), num servidor local iniciado por `uv run just mlflow`, que guarda as execuções no banco `mlflow.db` e os artefatos na pasta `mlartifacts/`, na raiz do repositório e fora do Git. A interface fica em http://127.0.0.1:5000: cada execução do experimento `pet-adoption` tem o experimento do treino, as métricas do conjunto de teste, o modelo e as tags `data_md5` e `model_md5`, o hash dos dados brutos e o do modelo, iguais aos do DVC. Cada versão registrada leva as tags `model_sha256`, o hash do arquivo do modelo guardado pelo servidor, conferido na leitura, e `package_version`, a versão do pacote que o gravou, porque o modelo depende dos transformadores do pacote. O endereço do servidor, o nome do experimento e o do modelo ficam no grupo `mlflow` do `configs/base.yaml`.
+As avaliações ficam no [MLflow](https://mlflow.org/), num servidor local, um container do ambiente local (`uv run just up`), que guarda as execuções no banco `mlflow.db` e os artefatos na pasta `mlartifacts/`, na raiz do repositório e fora do Git. A interface fica em http://127.0.0.1:5000: cada execução do experimento `pet-adoption` tem o experimento do treino, as métricas do conjunto de teste, o modelo e as tags `data_md5` e `model_md5`, o hash dos dados brutos e o do modelo, iguais aos do DVC. Cada versão registrada leva as tags `model_sha256`, o hash do arquivo do modelo guardado pelo servidor, conferido na leitura, e `package_version`, a versão do pacote que o gravou, porque o modelo depende dos transformadores do pacote. O endereço do servidor, o nome do experimento e o do modelo ficam no grupo `mlflow` do `configs/base.yaml`.
 
 Cada avaliação registra o modelo como uma versão nova do modelo `pet-adoption`, com o alias `@challenger`, o candidato. Quem usa o modelo pede o `@champion`, que só muda pela promoção:
 

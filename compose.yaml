@@ -1,0 +1,92 @@
+# O ambiente local do pet-adoption: o servidor do MLflow, a API e o Gerador de
+# Anúncios, cada um num container, na rede do projeto. Sobe com `just up`.
+name: pet-adoption
+
+# os registros que o Docker guarda de cada container, com limite: sem ele, o
+# arquivo de cada container cresce sem fim
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  mlflow:
+    # a imagem oficial, na versão do uv.lock: ghcr.io/mlflow/mlflow:v3.17.2
+    image: ghcr.io/mlflow/mlflow:v3.17.2@sha256:2cc40b3208991940d824d04f339833a0b69507569012aa5ec545690608602fc0
+    profiles: [mlops]
+    # o mesmo registro de fora do Compose: o banco mlflow.db e os artefatos em
+    # mlartifacts/, na raiz do repositório, montada no container
+    volumes:
+      - .:/repo
+    working_dir: /repo
+    # o seu usuário no Ubuntu (o comando `id`): os arquivos que o servidor cria
+    # continuam seus
+    user: "1000:1000"
+    # atende na rede do container e aceita o nome do serviço, além do endereço
+    # desta máquina: sem a lista, ele recusa as requisições com o nome mlflow
+    # (a proteção contra o DNS rebinding)
+    command: >
+      mlflow server --backend-store-uri sqlite:///mlflow.db --host 0.0.0.0
+      --allowed-hosts mlflow:5000,127.0.0.1:5000,localhost:5000
+    environment:
+      MLFLOW_DISABLE_TELEMETRY: "true"
+    ports:
+      - 127.0.0.1:5000:5000
+    # a imagem não diz como saber se o servidor está saudável: a sonda dele,
+    # com o Python, porque a imagem não tem o curl
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=2)
+      start_period: 30s
+    logging: *logging
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    image: pet-adoption-api
+    profiles: [app]
+    # o .env desta máquina, se existir: as variáveis do environment o vencem
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # o servidor do MLflow pelo nome do serviço, na rede do projeto
+      PET_ADOPTION_MLFLOW__TRACKING_URI: http://mlflow:5000
+      # uma linha JSON por evento, para quem coleta os registros
+      PET_ADOPTION_LOGGING__FORMAT: json
+      # poucas novas tentativas de uma requisição ao MLflow, como no justfile
+      MLFLOW_HTTP_REQUEST_MAX_RETRIES: "2"
+      MLFLOW_HTTP_REQUEST_TIMEOUT: "10"
+    ports:
+      - 127.0.0.1:8000:8000
+    # a API carrega o modelo do registro ao subir: espera o servidor saudável
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    logging: *logging
+
+  ui:
+    build:
+      context: .
+      dockerfile: docker/ui.Dockerfile
+    image: pet-adoption-ui
+    profiles: [app]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # a API pelo nome do serviço, na rede do projeto
+      LISTING_GENERATOR_API_URL: http://api:8000
+      LISTING_GENERATOR_LOGGING__FORMAT: json
+    ports:
+      - 127.0.0.1:8501:8501
+    # a página monta o formulário com o contrato da API: espera a API pronta
+    depends_on:
+      api:
+        condition: service_healthy
+    logging: *logging
