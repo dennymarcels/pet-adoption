@@ -106,7 +106,15 @@ A imagem tem o Python, o projeto com o extra `serving` e o `configs/`, sem os gr
 docker run --rm --network host pet-adoption-api
 ```
 
-A API fica em http://127.0.0.1:8000, como com o `just serve`. O `docker ps` mostra o estado de saúde do container, pela sonda `/health/ready`: `healthy` quando o modelo está carregado. As decisões estão no [ADR 0017](docs/adr/0017-container-images.md).
+A API fica em http://127.0.0.1:8000, como com o `just serve`. O `docker ps` mostra o estado de saúde do container, pela sonda `/health/ready`: `healthy` quando o modelo está carregado.
+
+O Gerador de Anúncios tem a imagem dele, a partir do `docker/ui.Dockerfile`, só com o grupo `ui`, sem o projeto e sem as bibliotecas do modelo:
+
+```bash
+docker build -f docker/ui.Dockerfile -t pet-adoption-ui .
+```
+
+No container, a página atende na rede dele, pela variável `STREAMLIT_SERVER_ADDRESS`, e não só no `127.0.0.1`, como fixa o `.streamlit/config.toml`. A integração contínua constrói as 2 imagens a cada pull request, confere que cada uma roda e as varre, com o sistema da imagem base e os pacotes instalados. As decisões estão no [ADR 0017](docs/adr/0017-container-images.md).
 
 ## Testes
 
