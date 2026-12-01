@@ -92,6 +92,22 @@ O cliente da API é criado uma vez e reaproveitado, e as respostas da API (o con
 
 A configuração da página fica em `configs/listing_generator.yaml`: a URL da API, o tempo limite das chamadas, o modelo de texto, o limiar, o prazo do cache, as sugestões (os atributos, o nome de exemplo, a fração da taxa e o ganho mínimo) e os registros. Como a do pacote, ela pode ser sobrescrita pelo `.env` ou por variáveis de ambiente, com o prefixo `LISTING_GENERATOR_`, como `LISTING_GENERATOR_API_URL`. A do servidor do Streamlit fica em `.streamlit/config.toml`: a página só atende nesta máquina, sem abrir o navegador e sem o envio de dados de uso.
 
+## Imagens de container
+
+A API tem uma imagem de container, construída pelo [Docker](https://docs.docker.com/) a partir do `docker/api.Dockerfile`, na raiz do repositório:
+
+```bash
+docker build -f docker/api.Dockerfile -t pet-adoption-api .
+```
+
+A imagem tem o Python, o projeto com o extra `serving` e o `configs/`, sem os grupos de dependências, sem o uv e sem o `.env`; o processo roda com um usuário sem privilégios. A configuração vem do `configs/base.yaml`, e as variáveis de ambiente a sobrescrevem, como fora do container. Com o servidor do MLflow ligado na máquina, o container usa a rede dela:
+
+```bash
+docker run --rm --network host pet-adoption-api
+```
+
+A API fica em http://127.0.0.1:8000, como com o `just serve`. O `docker ps` mostra o estado de saúde do container, pela sonda `/health/ready`: `healthy` quando o modelo está carregado. As decisões estão no [ADR 0017](docs/adr/0017-container-images.md).
+
 ## Testes
 
 A suíte fica em `tests/`: testes de unidade em `tests/unit/`, de integração e de ponta a ponta em `tests/integration/`, os testes do modelo treinado em `tests/model/`, o teste de regressão, que compara o pipeline com as saídas do notebook, em `tests/characterization/`, e os do Gerador de Anúncios em `tests/ui/`, com a página executada pelo testador do Streamlit e a API de verdade. Rode tudo, com a medição da cobertura, com `uv run just test`; a suíte falha se a cobertura do pacote e da interface ficar abaixo do limite. No dia a dia, `uv run just test-fast` roda só os testes rápidos, sem a cobertura; um hook do pre-commit os roda antes de cada push. Os testes do modelo rodam depois do treino, sobre o candidato do registro e os anúncios preparados, com o servidor do MLflow ligado: `uv run just train`, que roda o pipeline, e, em seguida, `uv run just test-model`, que a receita `promote` também roda.

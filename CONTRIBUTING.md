@@ -18,6 +18,7 @@ uv run pre-commit install
 - `dvc.yaml` e `dvc.lock`: o pipeline e o registro da última execução.
 - `artifacts/`: o modelo treinado pelo pipeline, com a limpeza dentro, e o experimento que o treinou, fora do Git.
 - `tests/`: os testes automatizados.
+- `docker/`: os Dockerfiles das imagens de container, construídas a partir da raiz do repositório; o `.dockerignore`, na raiz, lista o que pode entrar nelas.
 - `docs/adr/`: os registros de decisões de arquitetura.
 
 ## Fluxo de trabalho
