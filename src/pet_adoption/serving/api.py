@@ -38,6 +38,7 @@ from pet_adoption import __version__
 from pet_adoption.config import get_settings
 from pet_adoption.features.columns import INPUT_COLUMNS
 from pet_adoption.logs import configure_logging
+from pet_adoption.serving.identity import authenticate_registry
 from pet_adoption.serving.inference import InferenceModel, load_inference_model
 from pet_adoption.serving.schemas import (
     BatchPrediction,
@@ -67,6 +68,8 @@ class _State(TypedDict):
 async def _lifespan(app: FastAPI) -> AsyncIterator[_State]:
     """Carrega o modelo em produção antes de a API atender a primeira requisição."""
     settings = get_settings().mlflow
+    if settings.identity_token:
+        authenticate_registry(settings.tracking_uri)
     yield {"model": load_inference_model(settings.tracking_uri, settings.model_name)}
 
 

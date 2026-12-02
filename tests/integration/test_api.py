@@ -9,10 +9,14 @@ import pytest
 import structlog
 from conftest import VALID_LISTING
 from fastapi.testclient import TestClient
+from google.auth.exceptions import DefaultCredentialsError
+from google.auth.transport.requests import Request
+from google.oauth2 import id_token
 from mlflow.exceptions import MlflowException
 from structlog.testing import capture_logs
 
 from pet_adoption import __version__
+from pet_adoption.config import get_settings
 from pet_adoption.data.extract import load_listings
 from pet_adoption.features.columns import INPUT_COLUMNS
 from pet_adoption.serving.api import REQUEST_ID_HEADER, create_app
@@ -117,6 +121,49 @@ def test_batch_outside_the_limits_is_rejected(client: TestClient, size: int) -> 
 @pytest.mark.usefixtures("registered")
 def test_api_does_not_start_without_the_champion() -> None:
     with pytest.raises(MlflowException, match="champion"), TestClient(create_app()):
+        pass
+
+
+@pytest.mark.usefixtures("champion")
+def test_api_without_the_identity_token_does_not_ask_for_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fetch_id_token(request: Request, audience: str) -> str:
+        raise AssertionError("o token não deveria ser pedido")
+
+    monkeypatch.setattr(id_token, "fetch_id_token", fetch_id_token)
+
+    with TestClient(create_app()) as client:
+        assert client.get("/health/ready").status_code == 200
+
+
+def test_api_with_the_identity_token_authenticates_before_loading_the_model(
+    champion: InferenceModel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    audiences = []
+
+    def fetch_id_token(request: Request, audience: str) -> str:
+        audiences.append(audience)
+        return "token-de-teste"
+
+    monkeypatch.setattr(id_token, "fetch_id_token", fetch_id_token)
+    monkeypatch.setenv("MLFLOW_TRACKING_TOKEN", "")
+    monkeypatch.setenv("PET_ADOPTION_MLFLOW__IDENTITY_TOKEN", "true")
+    get_settings.cache_clear()
+
+    with TestClient(create_app()) as client:
+        assert client.get("/health/ready").status_code == 200
+    assert audiences == [get_settings().mlflow.tracking_uri]
+
+
+@pytest.mark.usefixtures("champion", "no_google_credentials")
+def test_api_does_not_start_without_google_credentials(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PET_ADOPTION_MLFLOW__IDENTITY_TOKEN", "true")
+    get_settings.cache_clear()
+
+    with pytest.raises(DefaultCredentialsError), TestClient(create_app()):
         pass
 
 

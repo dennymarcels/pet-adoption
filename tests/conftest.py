@@ -11,6 +11,7 @@ import pandas as pd
 import pytest
 import structlog
 from fastapi.testclient import TestClient
+from google.auth.compute_engine import _metadata
 from hypothesis import settings
 from mlflow import MlflowClient
 from ui_settings import get_settings as get_ui_settings
@@ -155,6 +156,18 @@ def mlflow_uri(
     # uma fixture anterior pode ter lido a configuração sem o endereço
     get_settings.cache_clear()
     return uri
+
+
+@pytest.fixture
+def no_google_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Um ambiente sem credenciais do Google, como esta máquina fora da nuvem.
+
+    Sem o arquivo de uma conta de serviço e sem o servidor de metadados, que só
+    responde dentro do Google Cloud: a procura por ele, com novas tentativas,
+    levaria segundos.
+    """
+    monkeypatch.delenv("GOOGLE_APPLICATION_CREDENTIALS", raising=False)
+    monkeypatch.setattr(_metadata, "ping", lambda request: False)
 
 
 @pytest.fixture

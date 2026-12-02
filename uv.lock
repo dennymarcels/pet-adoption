@@ -3723,6 +3723,7 @@ dependencies = [
 [package.optional-dependencies]
 serving = [
     { name = "fastapi" },
+    { name = "google-auth" },
     { name = "uvicorn" },
 ]
 
@@ -3757,6 +3758,7 @@ ui = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", marker = "extra == 'serving'", specifier = ">=0.143.1" },
+    { name = "google-auth", marker = "extra == 'serving'", specifier = ">=2.62.0" },
     { name = "mlflow-skinny", specifier = ">=3.17.2" },
     { name = "numpy", specifier = ">=2.5.3" },
     { name = "optuna", specifier = ">=5.0.0" },
