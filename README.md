@@ -122,6 +122,24 @@ O `docker compose ps` mostra os containers e a saúde de cada um; `uv run just l
 
 As variáveis de cada container ficam no `compose.yaml`, como os endereços da rede do Compose, e valem sobre o `.env`, que os containers também recebem. O `compose.override.yaml`, lido junto do `compose.yaml`, é o do desenvolvimento: o código desta máquina (`src/` e `app/`) fica montado nos containers, e a API e a página recarregam quando ele muda, sem construir as imagens de novo. Para subir só a base, como em outro ambiente, use `docker compose -f compose.yaml up`. As decisões estão no [ADR 0018](docs/adr/0018-local-environment-with-compose.md).
 
+## Produção
+
+A produção fica no [Google Cloud](https://cloud.google.com/), na região `southamerica-east1` (São Paulo). Os recursos nascem uma vez, num projeto novo, pelo `infra/gcloud/bootstrap.sh`: o repositório das imagens no Artifact Registry, uma conta de serviço para cada serviço, a entrada do GitHub Actions sem chave (a federação de identidade), o banco do MLflow no Cloud SQL, o bucket dos artefatos e o servidor do MLflow no Cloud Run. Precisa de um projeto com o faturamento ativo, da CLI `gcloud` autenticada na sua conta, do Docker e do componente `cloud-run-proxy` do `gcloud` (numa instalação pelo `apt`, `sudo apt-get install google-cloud-cli-cloud-run-proxy`). Da raiz do repositório:
+
+```bash
+PROJECT_ID=<seu-projeto> GITHUB_REPOSITORY=<seu-usuario>/pet-adoption bash infra/gcloud/bootstrap.sh
+```
+
+O script leva uns 15 minutos, a maior parte no Cloud SQL, e termina com as variáveis do ambiente `production` do GitHub. Ele não é idempotente: um recurso que já existe faz o comando falhar, e o script para ali. O Cloud SQL é cobrado mesmo sem uso; os serviços do Cloud Run escalam a zero. As decisões estão no [ADR 0019](docs/adr/0019-cloud-resources-and-model-registry.md).
+
+O servidor do MLflow na nuvem só aceita quem tem permissão no projeto. Para usá-lo desta máquina, com a sua conta, abra o proxy do `gcloud` na porta do servidor local, com o ambiente local parado (`uv run just down`):
+
+```bash
+gcloud run services proxy pet-adoption-mlflow --region=southamerica-east1 --port=5000
+```
+
+Com o proxy aberto, o treino, a promoção e a interface do MLflow em http://127.0.0.1:5000 usam o registro da nuvem. Num registro vazio, o primeiro `@champion` vem do modelo desta máquina: `uv run dvc repro --force --single-item evaluate`, que registra o modelo treinado como `@challenger`, e `uv run just promote`.
+
 ## Testes
 
 A suíte fica em `tests/`: testes de unidade em `tests/unit/`, de integração e de ponta a ponta em `tests/integration/`, os testes do modelo treinado em `tests/model/`, o teste de regressão, que compara o pipeline com as saídas do notebook, em `tests/characterization/`, e os do Gerador de Anúncios em `tests/ui/`, com a página executada pelo testador do Streamlit e a API de verdade. Rode tudo, com a medição da cobertura, com `uv run just test`; a suíte falha se a cobertura do pacote e da interface ficar abaixo do limite. No dia a dia, `uv run just test-fast` roda só os testes rápidos, sem a cobertura; um hook do pre-commit os roda antes de cada push. Os testes do modelo rodam depois do treino, sobre o candidato do registro e os anúncios preparados, com o servidor do MLflow ligado: `uv run just train`, que roda o pipeline, e, em seguida, `uv run just test-model`, que a receita `promote` também roda.

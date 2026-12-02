@@ -1,0 +1,12 @@
+[
+  {
+    "name": "apaga-as-antigas",
+    "action": {"type": "Delete"},
+    "condition": {"tagState": "any"}
+  },
+  {
+    "name": "guarda-as-recentes",
+    "action": {"type": "Keep"},
+    "mostRecentVersions": {"keepCount": 5}
+  }
+]
