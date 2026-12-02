@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Cria, uma vez, os recursos do pet-adoption no Google Cloud: o registro das
 # imagens, as contas de serviço, a entrada do GitHub Actions sem chave, o banco,
-# o bucket e o servidor do MLflow. Os serviços da API e do Gerador de Anúncios
-# não estão aqui: o primeiro deploy os cria.
+# o bucket, o servidor do MLflow e os serviços da API e do Gerador de Anúncios,
+# que o GitHub Actions atualiza a cada versão.
 #
 # Uso, da raiz do repositório, com a CLI gcloud autenticada na sua conta:
 #   PROJECT_ID=<seu-projeto> GITHUB_REPOSITORY=<seu-usuario>/pet-adoption \
@@ -203,6 +203,21 @@ gcloud run services add-iam-policy-binding "$MLFLOW_SERVICE" \
     --member="serviceAccount:$API_ACCOUNT" \
     --role=roles/run.invoker \
     --format=none
+
+# --- A API e o Gerador de Anúncios -------------------------------------------
+
+# os 2 serviços públicos, criados aqui com a imagem de exemplo do Google: tornar
+# um serviço público pede o papel de administrador do Cloud Run, que o GitHub
+# Actions não tem; cada deploy só troca a imagem e a configuração
+echo "Criando os serviços da API e do Gerador de Anúncios..."
+for service in api ui; do
+    gcloud run deploy "pet-adoption-$service" \
+        --image=us-docker.pkg.dev/cloudrun/container/hello \
+        --region="$REGION" \
+        --service-account="pet-adoption-$service@$PROJECT_ID.iam.gserviceaccount.com" \
+        --no-invoker-iam-check \
+        --max-instances=2
+done
 
 # --- O que falta fazer no GitHub ----------------------------------------------
 

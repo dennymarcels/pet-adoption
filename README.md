@@ -124,7 +124,7 @@ As variáveis de cada container ficam no `compose.yaml`, como os endereços da r
 
 ## Produção
 
-A produção fica no [Google Cloud](https://cloud.google.com/), na região `southamerica-east1` (São Paulo). Os recursos nascem uma vez, num projeto novo, pelo `infra/gcloud/bootstrap.sh`: o repositório das imagens no Artifact Registry, uma conta de serviço para cada serviço, a entrada do GitHub Actions sem chave (a federação de identidade), o banco do MLflow no Cloud SQL, o bucket dos artefatos e o servidor do MLflow no Cloud Run. Precisa de um projeto com o faturamento ativo, da CLI `gcloud` autenticada na sua conta, do Docker e do componente `cloud-run-proxy` do `gcloud` (numa instalação pelo `apt`, `sudo apt-get install google-cloud-cli-cloud-run-proxy`). Da raiz do repositório:
+A produção fica no [Google Cloud](https://cloud.google.com/), na região `southamerica-east1` (São Paulo). Os recursos nascem uma vez, num projeto novo, pelo `infra/gcloud/bootstrap.sh`: o repositório das imagens no Artifact Registry, uma conta de serviço para cada serviço, a entrada do GitHub Actions sem chave (a federação de identidade), o banco do MLflow no Cloud SQL, o bucket dos artefatos, o servidor do MLflow no Cloud Run e os serviços da API e do Gerador de Anúncios, públicos, com uma imagem de exemplo até o primeiro deploy. Precisa de um projeto com o faturamento ativo, da CLI `gcloud` autenticada na sua conta, do Docker e do componente `cloud-run-proxy` do `gcloud` (numa instalação pelo `apt`, `sudo apt-get install google-cloud-cli-cloud-run-proxy`). Da raiz do repositório:
 
 ```bash
 PROJECT_ID=<seu-projeto> GITHUB_REPOSITORY=<seu-usuario>/pet-adoption bash infra/gcloud/bootstrap.sh
