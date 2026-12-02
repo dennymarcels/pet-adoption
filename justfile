@@ -1,11 +1,13 @@
 # O MLflow se configura por variáveis de ambiente, que valem para todas as receitas:
-# sem enviar dados de uso, com os registros no formato do projeto e, como o servidor
-# é local, com poucas novas tentativas de uma requisição que falha (o padrão, 7,
-# com esperas crescentes, prende o comando por minutos se o servidor está desligado)
+# sem enviar dados de uso, com os registros no formato do projeto, com poucas novas
+# tentativas de uma requisição que falha (o padrão, 7, com esperas crescentes,
+# prende o comando por minutos se o servidor está desligado) e com tempo para o
+# servidor da nuvem, que escala a zero, subir (cerca de meio minuto); um servidor
+# local desligado recusa a conexão na hora, sem esperar o tempo limite
 export MLFLOW_DISABLE_TELEMETRY := "true"
 export MLFLOW_CONFIGURE_LOGGING := "false"
 export MLFLOW_HTTP_REQUEST_MAX_RETRIES := "2"
-export MLFLOW_HTTP_REQUEST_TIMEOUT := "10"
+export MLFLOW_HTTP_REQUEST_TIMEOUT := "60"
 
 # Lista as receitas
 default:

@@ -122,6 +122,32 @@ O `docker compose ps` mostra os containers e a saúde de cada um; `uv run just l
 
 As variáveis de cada container ficam no `compose.yaml`, como os endereços da rede do Compose, e valem sobre o `.env`, que os containers também recebem. O `compose.override.yaml`, lido junto do `compose.yaml`, é o do desenvolvimento: o código desta máquina (`src/` e `app/`) fica montado nos containers, e a API e a página recarregam quando ele muda, sem construir as imagens de novo. Para subir só a base, como em outro ambiente, use `docker compose -f compose.yaml up`. As decisões estão no [ADR 0018](docs/adr/0018-local-environment-with-compose.md).
 
+## Produção
+
+A produção fica no [Google Cloud](https://cloud.google.com/), na região `southamerica-east1` (São Paulo). Os recursos nascem uma vez, num projeto novo, pelo `infra/gcloud/bootstrap.sh`: o repositório das imagens no Artifact Registry, uma conta de serviço para cada serviço, a entrada do GitHub Actions sem chave (a federação de identidade), o banco do MLflow no Cloud SQL, o bucket dos artefatos, o servidor do MLflow no Cloud Run e os serviços da API e do Gerador de Anúncios, públicos, com uma imagem de exemplo até o primeiro deploy. Precisa de um projeto com o faturamento ativo, da CLI `gcloud` autenticada na sua conta e do Docker. Da raiz do repositório:
+
+```bash
+PROJECT_ID=<seu-projeto> GITHUB_REPOSITORY=<seu-usuario>/pet-adoption bash infra/gcloud/bootstrap.sh
+```
+
+O script leva uns 15 minutos, a maior parte no Cloud SQL, e termina com o endereço do servidor do MLflow e os comandos que criam, com a CLI `gh`, as variáveis do repositório que o GitHub Actions usa para implantar. Ele não é idempotente: um recurso que já existe faz o comando falhar, e o script para ali. O Cloud SQL é cobrado mesmo sem uso; os serviços do Cloud Run escalam a zero. As decisões estão no [ADR 0019](docs/adr/0019-cloud-resources-and-model-registry.md).
+
+O servidor do MLflow na nuvem pede usuário e senha, na interface e na API. Abra o endereço dele no navegador e entre com o usuário `admin` e a senha que o script guardou no Secret Manager:
+
+```bash
+gcloud secrets versions access latest --secret=mlflow-admin-password
+```
+
+Para que o treino e a promoção desta máquina usem o registro da nuvem, defina o endereço do servidor e as 2 variáveis que o cliente do MLflow lê, no terminal em que vai rodar os comandos:
+
+```bash
+export PET_ADOPTION_MLFLOW__TRACKING_URI="$(gcloud run services describe pet-adoption-mlflow --region=southamerica-east1 --format='value(status.url)')"
+export MLFLOW_TRACKING_USERNAME=admin
+export MLFLOW_TRACKING_PASSWORD="$(gcloud secrets versions access latest --secret=mlflow-admin-password)"
+```
+
+Num registro vazio, o primeiro `@champion` vem do modelo desta máquina: `uv run dvc repro --force --single-item evaluate`, que registra o modelo treinado como `@challenger`, e `uv run just promote`.
+
 ## Testes
 
 A suíte fica em `tests/`: testes de unidade em `tests/unit/`, de integração e de ponta a ponta em `tests/integration/`, os testes do modelo treinado em `tests/model/`, o teste de regressão, que compara o pipeline com as saídas do notebook, em `tests/characterization/`, e os do Gerador de Anúncios em `tests/ui/`, com a página executada pelo testador do Streamlit e a API de verdade. Rode tudo, com a medição da cobertura, com `uv run just test`; a suíte falha se a cobertura do pacote e da interface ficar abaixo do limite. No dia a dia, `uv run just test-fast` roda só os testes rápidos, sem a cobertura; um hook do pre-commit os roda antes de cada push. Os testes do modelo rodam depois do treino, sobre o candidato do registro e os anúncios preparados, com o servidor do MLflow ligado: `uv run just train`, que roda o pipeline, e, em seguida, `uv run just test-model`, que a receita `promote` também roda.
