@@ -27,7 +27,7 @@ from pydantic_settings import (
     SettingsConfigDict,
     YamlConfigSettingsSource,
 )
-from structlog.typing import Processor
+from structlog.typing import EventDict, Processor
 
 # Raiz do repositório: a interface fica em app/, ao lado de configs/.
 _PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -129,7 +129,11 @@ def configure_logging(settings: LoggingSettings) -> None:
         settings: o nível mínimo e o formato, `console` ou `json`.
     """
     rendering: list[Processor] = (
-        [structlog.processors.format_exc_info, structlog.processors.JSONRenderer()]
+        [
+            _add_severity,
+            structlog.processors.format_exc_info,
+            structlog.processors.JSONRenderer(),
+        ]
         if settings.format == "json"
         else [structlog.dev.ConsoleRenderer()]
     )
@@ -143,3 +147,9 @@ def configure_logging(settings: LoggingSettings) -> None:
         wrapper_class=structlog.make_filtering_bound_logger(settings.level),
         logger_factory=structlog.PrintLoggerFactory(sys.stderr),
     )
+
+
+def _add_severity(logger: object, method_name: str, event_dict: EventDict) -> EventDict:
+    """Repete o nível no campo `severity`, o que o Cloud Logging lê como a gravidade."""
+    event_dict["severity"] = event_dict["level"].upper()
+    return event_dict

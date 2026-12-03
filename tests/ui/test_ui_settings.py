@@ -56,4 +56,5 @@ def test_logging_follows_the_level_and_the_format(
     logger.warning("api_call_failed")
 
     (line,) = capsys.readouterr().err.splitlines()
-    assert json.loads(line)["event"] == "api_call_failed"
+    event = json.loads(line)
+    assert (event["event"], event["severity"]) == ("api_call_failed", "WARNING")
