@@ -57,7 +57,7 @@ O notebook de prova de conceito, em `notebooks/pet_adoption_poc.ipynb`, usa as f
 
 A API serve o modelo em produção, o `@champion` do registro, por HTTP, com o [FastAPI](https://fastapi.tiangolo.com/). Ela é uma funcionalidade opcional do pacote, o extra `serving`, e sobe com o ambiente local (`uv run just up`), num container; fora dele, com o servidor do MLflow ligado, o comando é `uv run pet-adoption serve`.
 
-A documentação interativa fica em http://127.0.0.1:8000/docs. A rota `POST /v1/predict` recebe um anúncio e devolve a probabilidade de adoção em até 30 dias, com a versão do modelo e a do pacote que responderam:
+A documentação interativa fica em http://127.0.0.1:8000/docs. A rota `POST /v1/predict` recebe um anúncio e devolve a probabilidade de adoção em até 30 dias e a predição (`prediction`, verdadeira quando a probabilidade chega ao limiar `serving.threshold` de `configs/base.yaml`), com a versão do modelo e a do pacote que responderam:
 
 ```bash
 curl -X POST http://127.0.0.1:8000/v1/predict \
@@ -66,7 +66,7 @@ curl -X POST http://127.0.0.1:8000/v1/predict \
        "sexo": "Macho", "idade_meses": 4, "quantidade": 1}'
 ```
 
-A rota `POST /v1/predict/batch` recebe um lote de até 100 anúncios, no campo `listings`. O anúncio é validado antes do modelo, com as categorias e os limites do domínio, em `src/pet_adoption/serving/schemas.py`: um valor fora deles, ou um campo que o contrato não conhece, é recusado com o código 422, que diz o campo e o motivo. O modelo é carregado uma vez, quando a API sobe: sem o `@champion`, ela não sobe. A opção `--reload` (`uv run pet-adoption serve --reload`) reinicia a API quando o código muda, no desenvolvimento.
+A rota `POST /v1/predict/batch` recebe um lote de até 100 anúncios, no campo `listings`, e devolve as probabilidades e as predições, na ordem deles. O anúncio é validado antes do modelo, com as categorias e os limites do domínio, em `src/pet_adoption/serving/schemas.py`: um valor fora deles, ou um campo que o contrato não conhece, é recusado com o código 422, que diz o campo e o motivo. O modelo é carregado uma vez, quando a API sobe: sem o `@champion`, ela não sobe. A opção `--reload` (`uv run pet-adoption serve --reload`) reinicia a API quando o código muda, no desenvolvimento.
 
 As sondas de saúde ficam fora da versão do contrato e da documentação: `GET /health/live` responde enquanto o processo atende, e `GET /health/ready`, quando o modelo está carregado, com a versão dele, ou com o código 503, quando não está. Cada requisição recebe um identificador, devolvido no cabeçalho `X-Request-ID` da resposta e presente em todos os registros dela, com uma linha por requisição (o método, o caminho, o código e a duração); quem chama pode mandar o próprio identificador no mesmo cabeçalho, com até 64 letras, números e hífens. Um erro inesperado é registrado com o identificador e respondido com o código 500, sem os detalhes internos.
 

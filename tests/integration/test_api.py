@@ -13,6 +13,7 @@ from mlflow.exceptions import MlflowException
 from structlog.testing import capture_logs
 
 from pet_adoption import __version__
+from pet_adoption.config import get_settings
 from pet_adoption.data.extract import load_listings
 from pet_adoption.features.columns import INPUT_COLUMNS
 from pet_adoption.serving.api import REQUEST_ID_HEADER, create_app
@@ -53,6 +54,7 @@ def test_prediction_is_the_one_of_the_listing_read_from_a_csv(
     assert response.status_code == 200
     assert response.json() == {
         "probability": expected,
+        "prediction": expected >= get_settings().serving.threshold,
         "model_version": "1",
         "package_version": __version__,
     }
@@ -68,6 +70,7 @@ def test_batch_returns_the_probabilities_in_the_order_of_the_listings(
     assert response.status_code == 200
     expected = champion.predict_proba(pd.DataFrame(listings))
     assert response.json()["probabilities"] == expected.tolist()
+    assert len(response.json()["predictions"]) == len(listings)
     assert response.json()["model_version"] == "1"
 
 

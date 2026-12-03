@@ -18,3 +18,5 @@ mlflow:
   experiment: pet-adoption  # o experimento das execuções do pipeline
   tuning_experiment: pet-adoption-tuning  # o experimento das buscas
   model_name: pet-adoption  # o modelo no registro
+serving:
+  threshold: 0.5  # a partir desta probabilidade, a API prevê a adoção em até 30 dias
