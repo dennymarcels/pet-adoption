@@ -6,6 +6,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 <!-- versões -->
 
+## [0.21.0](../../compare/v0.20.0...v0.21.0) - 2026-12-03
+
+### Adicionado
+
+- Implanta a API e a interface no Cloud Run a cada versão.
+
 ## [0.20.0](../../compare/v0.19.0...v0.20.0) - 2026-12-01
 
 ### Adicionado
