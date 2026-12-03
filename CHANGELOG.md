@@ -6,6 +6,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 <!-- versões -->
 
+## [0.22.1](../../compare/v0.22.0...v0.22.1) - 2026-12-03
+
+### Corrigido
+
+- Decide a adoção do lote pelo mesmo limiar da rota única.
+
 ## [0.22.0](../../compare/v0.21.0...v0.22.0) - 2026-12-03
 
 ### Adicionado
