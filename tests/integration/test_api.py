@@ -4,6 +4,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
 import pytest
 import structlog
@@ -19,7 +20,7 @@ from pet_adoption import __version__
 from pet_adoption.config import get_settings
 from pet_adoption.data.extract import load_listings
 from pet_adoption.features.columns import INPUT_COLUMNS
-from pet_adoption.serving.api import REQUEST_ID_HEADER, create_app
+from pet_adoption.serving.api import REQUEST_ID_HEADER, create_app, decide
 from pet_adoption.serving.inference import InferenceModel
 from pet_adoption.serving.schemas import MAX_BATCH_SIZE
 
@@ -73,8 +74,18 @@ def test_batch_returns_the_probabilities_in_the_order_of_the_listings(
     assert response.status_code == 200
     expected = champion.predict_proba(pd.DataFrame(listings))
     assert response.json()["probabilities"] == expected.tolist()
-    assert len(response.json()["predictions"]) == len(listings)
+    threshold = get_settings().serving.threshold
+    assert response.json()["predictions"] == (expected >= threshold).tolist()
     assert response.json()["model_version"] == "1"
+
+
+@pytest.mark.parametrize(
+    ("probability", "expected"), [(0.49, False), (0.5, True), (0.9, True)]
+)
+def test_adoption_is_predicted_from_the_threshold(
+    probability: float, expected: bool
+) -> None:
+    assert decide(np.array([probability])) == [expected]
 
 
 @pytest.mark.parametrize(
