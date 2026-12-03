@@ -1,0 +1,101 @@
+# Deploy: a cada versão lançada (a tag vX.Y.Z que o Release empurra), as imagens
+# da API e do Gerador de Anúncios vão para o Artifact Registry e, de lá, para os
+# serviços do Cloud Run; o teste de fumaça confere a API no ar.
+name: Deploy
+
+on:
+  push:
+    tags: ["v*"]
+
+# o token do workflow só lê o repositório
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy
+    runs-on: ubuntu-26.04
+    # as variáveis do projeto do Google Cloud ficam no ambiente production
+    environment: production
+    permissions:
+      contents: read
+      # o token OIDC que o GitHub emite para esta execução, trocado no Google
+      # Cloud por um acesso que vale só para ela
+      id-token: write
+    env:
+      REGION: ${{ vars.GCP_REGION }}
+      REGISTRY: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/pet-adoption
+      VERSION: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # a entrada sem chave: a federação de identidade aceita o token do
+      # repositório e dá ao job as permissões do bootstrap.sh
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Autentica o Docker no Artifact Registry
+        run: gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # as imagens, construídas com o cache da integração contínua e publicadas
+      # com a versão; o deploy usa o digest, que não muda
+      - name: Publica a imagem da API
+        id: api
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/api.Dockerfile
+          tags: ${{ env.REGISTRY }}/api:${{ env.VERSION }}
+          push: true
+          cache-from: type=gha,scope=api
+      - name: Publica a imagem do Gerador de Anúncios
+        id: ui
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/ui.Dockerfile
+          tags: ${{ env.REGISTRY }}/ui:${{ env.VERSION }}
+          push: true
+          cache-from: type=gha,scope=ui
+      # a API carrega o @champion do servidor do MLflow, com o token da conta de
+      # serviço dela; o servidor, que escala a zero, leva até meio minuto para
+      # subir: o tempo limite das requisições ao MLflow cobre essa espera, e a
+      # sonda de inicialização espera a API ficar pronta
+      - name: Implanta a API
+        run: |
+          MLFLOW_URL="$(gcloud run services describe pet-adoption-mlflow \
+            --region="$REGION" --format='value(status.url)')"
+          gcloud run deploy pet-adoption-api \
+            --image="$REGISTRY/api@${{ steps.api.outputs.digest }}" \
+            --region="$REGION" \
+            --service-account="pet-adoption-api@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com" \
+            --port=8000 \
+            --memory=1Gi \
+            --min-instances=0 \
+            --max-instances=2 \
+            --set-env-vars="PET_ADOPTION_MLFLOW__TRACKING_URI=$MLFLOW_URL,PET_ADOPTION_MLFLOW__IDENTITY_TOKEN=true,PET_ADOPTION_LOGGING__FORMAT=json,MLFLOW_HTTP_REQUEST_MAX_RETRIES=2,MLFLOW_HTTP_REQUEST_TIMEOUT=60" \
+            --startup-probe=httpGet.path=/health/ready,periodSeconds=10,timeoutSeconds=5,failureThreshold=18 \
+            --liveness-probe=httpGet.path=/health/live,periodSeconds=30,timeoutSeconds=5
+      - name: Teste de fumaça
+        run: |
+          API_URL="$(gcloud run services describe pet-adoption-api \
+            --region="$REGION" --format='value(status.url)')"
+          curl --fail --silent --show-error "$API_URL/health/ready"
+      # a interface chama a API pelo endereço público dela; na primeira visita
+      # depois de um tempo sem uso, a API sobe e carrega o modelo do MLflow, os
+      # 2 a frio, em até um minuto: a interface espera até 90 segundos
+      - name: Implanta o Gerador de Anúncios
+        run: |
+          API_URL="$(gcloud run services describe pet-adoption-api \
+            --region="$REGION" --format='value(status.url)')"
+          gcloud run deploy pet-adoption-ui \
+            --image="$REGISTRY/ui@${{ steps.ui.outputs.digest }}" \
+            --region="$REGION" \
+            --service-account="pet-adoption-ui@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com" \
+            --port=8501 \
+            --memory=1Gi \
+            --min-instances=0 \
+            --max-instances=2 \
+            --set-env-vars="LISTING_GENERATOR_API_URL=$API_URL,LISTING_GENERATOR_TIMEOUT=90,LISTING_GENERATOR_LOGGING__FORMAT=json" \
+            --startup-probe=httpGet.path=/_stcore/health,periodSeconds=10,timeoutSeconds=5,failureThreshold=6

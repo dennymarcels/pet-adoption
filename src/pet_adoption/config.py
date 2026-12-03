@@ -93,6 +93,8 @@ class MlflowSettings(BaseModel):
     tuning_experiment: str
     # o nome do modelo no registro, com as versões e os aliases
     model_name: str
+    # envia ao servidor um token de identidade do Google, como o do Cloud Run pede
+    identity_token: bool
 
 
 class Settings(BaseSettings):

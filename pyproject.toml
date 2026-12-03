@@ -27,6 +27,7 @@ pet-adoption = "pet_adoption.cli:app"
 [project.optional-dependencies]
 serving = [
     "fastapi>=0.143.1",
+    "google-auth>=2.62.0",
     "uvicorn>=0.54.0",
 ]
 
@@ -89,6 +90,8 @@ mypy_path = ["src", "tests", "app"]
 plugins = ["pydantic.mypy"]
 # o modo estrito, em todo o código verificado: o pacote, os testes e a interface
 strict = true
+# o módulo do google-auth que pede o token de identidade não tem anotações
+untyped_calls_exclude = ["google.oauth2.id_token"]
 
 [[tool.mypy.overrides]]
 # bibliotecas sem anotações de tipo nem stubs
