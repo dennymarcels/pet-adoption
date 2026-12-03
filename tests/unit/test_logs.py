@@ -1,6 +1,8 @@
 """Testes da configuração dos registros."""
 
 import json
+import logging
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +39,25 @@ def test_json_format_writes_one_json_line_per_event(
         3,
         "info",
     )
+
+
+@pytest.mark.parametrize(
+    ("log", "severity"),
+    [
+        (lambda: structlog.get_logger("test").warning("slow_request"), "WARNING"),
+        # os eventos do módulo logging, como os das dependências
+        (lambda: logging.getLogger("dependency").error("startup_failed"), "ERROR"),
+    ],
+    ids=["structlog", "logging"],
+)
+def test_json_format_writes_the_severity_read_by_the_cloud(
+    capsys: pytest.CaptureFixture[str], log: Callable[[], None], severity: str
+) -> None:
+    configure_logging(logging_settings())
+
+    log()
+
+    assert json.loads(capsys.readouterr().err)["severity"] == severity
 
 
 def test_console_format_writes_a_readable_line(
