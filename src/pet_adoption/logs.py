@@ -7,7 +7,7 @@ import sys
 from logging.handlers import RotatingFileHandler
 
 import structlog
-from structlog.typing import Processor
+from structlog.typing import EventDict, Processor
 
 from pet_adoption.config import LoggingSettings
 
@@ -32,6 +32,7 @@ def configure_logging(settings: LoggingSettings) -> None:
         structlog.processors.TimeStamper(fmt="iso"),
     ]
     json: list[Processor] = [
+        _add_severity,
         structlog.processors.format_exc_info,
         structlog.processors.JSONRenderer(),
     ]
@@ -63,6 +64,18 @@ def configure_logging(settings: LoggingSettings) -> None:
         old.close()
     root.handlers = handlers
     root.setLevel(settings.level)
+
+
+# a interface tem uma cópia desta função, em app/ui_settings.py, porque a imagem
+# dela não tem o pacote: mude as 2 juntas
+def _add_severity(logger: object, method_name: str, event_dict: EventDict) -> EventDict:
+    """Repete o nível no campo `severity`, o que o Cloud Logging lê como a gravidade.
+
+    Sem ele, toda linha chega sem gravidade, e um filtro como `severity>=ERROR`
+    não acha os erros da aplicação.
+    """
+    event_dict["severity"] = event_dict["level"].upper()
+    return event_dict
 
 
 def _formatter(
