@@ -1,32 +1,50 @@
-# Deploy: a cada versão lançada (a tag vX.Y.Z que o Release empurra), as imagens
-# da API e do Gerador de Anúncios vão para o Artifact Registry e, de lá, para os
-# serviços do Cloud Run; o teste de fumaça confere a API no ar.
+# Deploy: a cada versão lançada (a tag vX.Y.Z que o Release empurra), a API vai
+# para o Cloud Run por um canário. O job Canário publica as imagens, sobe a
+# revisão nova da API sem tráfego, com uma etiqueta e um endereço próprio, a
+# confere pelo teste de fumaça e lhe dá 10% do tráfego; se o teste falha, a
+# revisão perde a etiqueta e o tráfego fica onde estava. O job Produção espera a
+# aprovação do ambiente production, passa os 100% à revisão nova e implanta o
+# Gerador de Anúncios.
 name: Deploy
 
 on:
   push:
     tags: ["v*"]
+  # o deploy de novo de uma versão já lançada, pelo botão da aba Actions
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: A versão, como v0.21.0
+        required: true
+        type: string
 
 # o token do workflow só lê o repositório
 permissions:
   contents: read
 
+# um deploy de cada vez, sem cancelar o que já começou
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  REGION: ${{ vars.GCP_REGION }}
+  REGISTRY: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/pet-adoption
+  # a tag que disparou o workflow, ou a escolhida no botão
+  VERSION: ${{ inputs.tag || github.ref_name }}
+
 jobs:
-  deploy:
-    name: Deploy
+  canary:
+    name: Canário
     runs-on: ubuntu-26.04
-    # o ambiente production registra cada deploy, com o histórico no GitHub; as
-    # variáveis do projeto do Google Cloud ficam no repositório
-    environment: production
     permissions:
       contents: read
       # o token OIDC que o GitHub emite para esta execução, trocado no Google
       # Cloud por um acesso que vale só para ela
       id-token: write
-    env:
-      REGION: ${{ vars.GCP_REGION }}
-      REGISTRY: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/pet-adoption
-      VERSION: ${{ github.ref_name }}
+    outputs:
+      tag: ${{ steps.tag.outputs.name }}
+      ui-digest: ${{ steps.published.outputs.ui || steps.ui.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # a entrada sem chave: a federação de identidade aceita o token do
@@ -38,11 +56,26 @@ jobs:
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
       - name: Autentica o Docker no Artifact Registry
         run: gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+      # as etiquetas do registro são imutáveis: as imagens de uma versão são
+      # construídas uma vez só, na tag, e o botão usa as que já existem
+      - name: Procura as imagens da versão
+        id: published
+        run: |
+          for image in api ui; do
+            digest="$(gcloud artifacts docker images describe "$REGISTRY/$image:$VERSION" \
+              --format='value(image_summary.digest)' 2>/dev/null || true)"
+            if [[ -z "$digest" && "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+              echo "::error::A versão $VERSION não tem a imagem $image publicada: o botão só implanta de novo uma versão já lançada."
+              exit 1
+            fi
+            echo "$image=$digest" >> "$GITHUB_OUTPUT"
+          done
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       # as imagens, construídas com o cache da integração contínua e publicadas
       # com a versão; o deploy usa o digest, que não muda
       - name: Publica a imagem da API
         id: api
+        if: steps.published.outputs.api == ''
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -52,6 +85,7 @@ jobs:
           cache-from: type=gha,scope=api
       - name: Publica a imagem do Gerador de Anúncios
         id: ui
+        if: steps.published.outputs.ui == ''
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -59,18 +93,27 @@ jobs:
           tags: ${{ env.REGISTRY }}/ui:${{ env.VERSION }}
           push: true
           cache-from: type=gha,scope=ui
-      # a API carrega o @champion do servidor do MLflow com o usuário dela, só de
-      # leitura, e a senha, que o Cloud Run lê do Secret Manager; o servidor, que
-      # escala a zero, leva até meio minuto para subir: o tempo limite das
-      # requisições ao MLflow cobre essa espera, e a sonda de inicialização
-      # espera a API ficar pronta
-      - name: Implanta a API
+      # a etiqueta de tráfego da revisão: a versão, sem os pontos (v0-21-0)
+      - name: Nomeia a etiqueta
+        id: tag
+        run: echo "name=${VERSION//./-}" >> "$GITHUB_OUTPUT"
+      # a revisão nova, sem tráfego, com a etiqueta: ela ganha um endereço
+      # próprio, e quem usa a aplicação continua na revisão anterior; a API
+      # carrega o @champion do servidor do MLflow com o usuário dela, só de
+      # leitura, e a senha, que o Cloud Run lê do Secret Manager, com tempo para
+      # o servidor, que escala a zero, subir
+      - name: Implanta a revisão nova da API, sem tráfego
+        env:
+          DIGEST: ${{ steps.published.outputs.api || steps.api.outputs.digest }}
+          TAG: ${{ steps.tag.outputs.name }}
         run: |
           MLFLOW_URL="$(gcloud run services describe pet-adoption-mlflow \
             --region="$REGION" --format='value(status.url)')"
           gcloud run deploy pet-adoption-api \
-            --image="$REGISTRY/api@${{ steps.api.outputs.digest }}" \
+            --image="$REGISTRY/api@$DIGEST" \
             --region="$REGION" \
+            --no-traffic \
+            --tag="$TAG" \
             --service-account="pet-adoption-api@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com" \
             --port=8000 \
             --memory=1Gi \
@@ -80,20 +123,70 @@ jobs:
             --set-secrets=MLFLOW_TRACKING_PASSWORD=mlflow-api-password:latest \
             --startup-probe=httpGet.path=/health/ready,periodSeconds=10,timeoutSeconds=5,failureThreshold=18 \
             --liveness-probe=httpGet.path=/health/live,periodSeconds=30,timeoutSeconds=5
+      # o teste de fumaça pelo endereço da etiqueta: só a revisão nova responde
       - name: Teste de fumaça
+        env:
+          TAG: ${{ steps.tag.outputs.name }}
         run: |
-          API_URL="$(gcloud run services describe pet-adoption-api \
-            --region="$REGION" --format='value(status.url)')"
-          curl --fail --silent --show-error "$API_URL/health/ready"
+          TAG_URL="$(gcloud run services describe pet-adoption-api --region="$REGION" \
+            --format=json | jq --raw-output --arg tag "$TAG" \
+            '.status.traffic[] | select(.tag == $tag) | .url')"
+          bash scripts/smoke_test.sh "$TAG_URL" "${VERSION#v}"
+      # o rollback automático: a revisão reprovada perde a etiqueta e nunca
+      # recebe tráfego; quem usa a aplicação não percebe nada
+      - name: Retira a revisão reprovada
+        if: failure() && steps.tag.outputs.name != ''
+        env:
+          TAG: ${{ steps.tag.outputs.name }}
+        run: |
+          gcloud run services update-traffic pet-adoption-api \
+            --region="$REGION" --remove-tags="$TAG"
+          echo "### A versão $VERSION foi reprovada: o tráfego ficou na revisão anterior" >> "$GITHUB_STEP_SUMMARY"
+      # o canário: 10% de quem usa a aplicação na revisão nova
+      - name: Passa 10% do tráfego à revisão nova
+        env:
+          TAG: ${{ steps.tag.outputs.name }}
+        run: |
+          gcloud run services update-traffic pet-adoption-api \
+            --region="$REGION" --to-tags="$TAG=10"
+          echo "### O canário da versão $VERSION recebe 10% do tráfego" >> "$GITHUB_STEP_SUMMARY"
+          echo "Acompanhe os registros da revisão no Cloud Logging e aprove a produção." >> "$GITHUB_STEP_SUMMARY"
+
+  production:
+    name: Produção
+    needs: canary
+    runs-on: ubuntu-26.04
+    # o ambiente production pede a aprovação de quem revisa e registra cada
+    # deploy, com o histórico no GitHub
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      # o tráfego todo na revisão nova, fixado nela: um deploy seguinte só o
+      # move pelo canário
+      - name: Passa todo o tráfego à revisão nova
+        env:
+          TAG: ${{ needs.canary.outputs.tag }}
+        run: |
+          gcloud run services update-traffic pet-adoption-api \
+            --region="$REGION" --to-tags="$TAG=100"
       # a interface chama a API pelo endereço público dela; na primeira visita
       # depois de um tempo sem uso, a API sobe e carrega o modelo do MLflow, os
       # 2 a frio, em até um minuto: a interface espera até 90 segundos
       - name: Implanta o Gerador de Anúncios
+        env:
+          DIGEST: ${{ needs.canary.outputs.ui-digest }}
         run: |
           API_URL="$(gcloud run services describe pet-adoption-api \
             --region="$REGION" --format='value(status.url)')"
           gcloud run deploy pet-adoption-ui \
-            --image="$REGISTRY/ui@${{ steps.ui.outputs.digest }}" \
+            --image="$REGISTRY/ui@$DIGEST" \
             --region="$REGION" \
             --service-account="pet-adoption-ui@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com" \
             --port=8501 \
@@ -102,3 +195,4 @@ jobs:
             --max-instances=2 \
             --set-env-vars="LISTING_GENERATOR_API_URL=$API_URL,LISTING_GENERATOR_TIMEOUT=90,LISTING_GENERATOR_LOGGING__FORMAT=json" \
             --startup-probe=httpGet.path=/_stcore/health,periodSeconds=10,timeoutSeconds=5,failureThreshold=6
+          echo "### A versão $VERSION está em produção" >> "$GITHUB_STEP_SUMMARY"
