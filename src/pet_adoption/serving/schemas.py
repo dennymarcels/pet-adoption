@@ -60,7 +60,7 @@ class Listing(BaseModel):
                     "nome": "Rex",
                     "vacinado": "Sim",
                     "vermifugado": "Sim",
-                    "castrado": None,
+                    "castrado": "Não",
                     "taxa_adocao": 50.0,
                     "quantidade": 1,
                     "descricao": (
