@@ -103,9 +103,11 @@ def to_frame(listings: list[Listing]) -> pd.DataFrame:
 @router.post("/predict")
 def predict(listing: Listing, model: Model) -> Prediction:
     """Estima a probabilidade de o pet do anúncio ser adotado em até 30 dias."""
+    threshold = get_settings().serving.threshold
     (probability,) = model.predict_proba(to_frame([listing]))
     return Prediction(
         probability=probability,
+        prediction=bool(probability >= threshold),
         model_version=model.version,
         package_version=__version__,
     )
@@ -114,9 +116,11 @@ def predict(listing: Listing, model: Model) -> Prediction:
 @router.post("/predict/batch")
 def predict_batch(batch: BatchRequest, model: Model) -> BatchPrediction:
     """Estima a probabilidade de adoção em até 30 dias de cada anúncio do lote."""
+    threshold = get_settings().serving.threshold
     probabilities = model.predict_proba(to_frame(batch.listings))
     return BatchPrediction(
         probabilities=probabilities.tolist(),
+        predictions=(probabilities < threshold).tolist(),
         model_version=model.version,
         package_version=__version__,
     )

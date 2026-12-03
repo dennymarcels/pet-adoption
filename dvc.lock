@@ -39,8 +39,8 @@ stages:
       size: 10805
     - path: src/pet_adoption/config.py
       hash: md5
-      md5: dd11bd008ebe060dcfb8530d2fca2d52
-      size: 11741
+      md5: 130bf1848aa5746a439af080ecf4c52b
+      size: 12018
     - path: src/pet_adoption/data/domain.py
       hash: md5
       md5: 8d794035aa46b5ee0af278c5417cfe5a
@@ -104,8 +104,8 @@ stages:
       size: 10805
     - path: src/pet_adoption/config.py
       hash: md5
-      md5: dd11bd008ebe060dcfb8530d2fca2d52
-      size: 11741
+      md5: 130bf1848aa5746a439af080ecf4c52b
+      size: 12018
     - path: src/pet_adoption/data/split.py
       hash: md5
       md5: cb4d797d3c69fa7535b9e67dd4fdd36f

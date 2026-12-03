@@ -113,6 +113,9 @@ class Prediction(BaseModel):
     probability: float = Field(
         ge=0, le=1, description="A probabilidade de adoção em até 30 dias."
     )
+    prediction: bool = Field(
+        description="A adoção em até 30 dias: a probabilidade chega ao limiar."
+    )
     model_version: str = Field(description="A versão do modelo no registro.")
     package_version: str = Field(description="A versão do pacote que respondeu.")
 
@@ -122,6 +125,9 @@ class BatchPrediction(BaseModel):
 
     probabilities: list[float] = Field(
         description="A probabilidade de adoção em até 30 dias de cada anúncio."
+    )
+    predictions: list[bool] = Field(
+        description="A adoção em até 30 dias de cada anúncio, pelo mesmo limiar."
     )
     model_version: str = Field(description="A versão do modelo no registro.")
     package_version: str = Field(description="A versão do pacote que respondeu.")

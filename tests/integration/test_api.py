@@ -57,6 +57,7 @@ def test_prediction_is_the_one_of_the_listing_read_from_a_csv(
     assert response.status_code == 200
     assert response.json() == {
         "probability": expected,
+        "prediction": expected >= get_settings().serving.threshold,
         "model_version": "1",
         "package_version": __version__,
     }
@@ -72,6 +73,7 @@ def test_batch_returns_the_probabilities_in_the_order_of_the_listings(
     assert response.status_code == 200
     expected = champion.predict_proba(pd.DataFrame(listings))
     assert response.json()["probabilities"] == expected.tolist()
+    assert len(response.json()["predictions"]) == len(listings)
     assert response.json()["model_version"] == "1"
 
 

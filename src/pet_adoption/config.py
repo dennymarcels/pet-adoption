@@ -4,6 +4,7 @@ __all__ = [
     "PathsSettings",
     "LoggingSettings",
     "MlflowSettings",
+    "ServingSettings",
     "Settings",
     "get_settings",
     "DummySettings",
@@ -97,6 +98,13 @@ class MlflowSettings(BaseModel):
     identity_token: bool
 
 
+class ServingSettings(BaseModel):
+    """API de predição, obrigatória: vem de `configs/base.yaml`."""
+
+    # a partir desta probabilidade, a API prevê a adoção em até 30 dias
+    threshold: float = Field(ge=0, le=1)
+
+
 class Settings(BaseSettings):
     """Configuração do `pet-adoption`.
 
@@ -115,6 +123,7 @@ class Settings(BaseSettings):
     paths: PathsSettings
     logging: LoggingSettings
     mlflow: MlflowSettings
+    serving: ServingSettings
     # Chave de acesso à API de predição: um segredo, lido do .env ou do ambiente,
     # nunca do arquivo versionado. Reservada para a API, ainda não usada.
     api_key: SecretStr | None = None
