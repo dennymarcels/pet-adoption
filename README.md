@@ -140,7 +140,19 @@ gcloud run services proxy pet-adoption-mlflow --region=southamerica-east1 --port
 
 Com o proxy aberto, o treino, a promoção e a interface do MLflow em http://127.0.0.1:5000 usam o registro da nuvem. Num registro vazio, o primeiro `@champion` vem do modelo desta máquina: `uv run dvc repro --force --single-item evaluate`, que registra o modelo treinado como `@challenger`, e `uv run just promote`.
 
-Cada versão lançada vai para a produção: a tag `vX.Y.Z`, que o Release empurra, dispara o workflow Deploy (`.github/workflows/deploy.yml`), que publica as imagens da API e do Gerador de Anúncios no Artifact Registry, com a versão, implanta cada uma no seu serviço do Cloud Run, pelo digest, e confere a API no ar. O workflow entra no Google Cloud sem chave, pela federação de identidade, e lê o projeto das variáveis do repositório que o `bootstrap.sh` mostra no fim: `GCP_PROJECT_ID`, `GCP_REGION` e `GCP_WORKLOAD_IDENTITY_PROVIDER`. Cada deploy fica registrado no ambiente `production` do repositório (*Settings > Environments*), com o histórico na página inicial do repositório.
+Cada versão lançada vai para a produção por um canário: a tag `vX.Y.Z`, que o Release empurra, dispara o workflow Deploy (`.github/workflows/deploy.yml`), com 2 jobs:
+
+1. **Canário:** publica as imagens da API e do Gerador de Anúncios no Artifact Registry, com a versão, e sobe a revisão nova da API sem tráfego, com a etiqueta da versão (`v0-21-0`, por exemplo) e um endereço só dela. O teste de fumaça (`scripts/smoke_test.sh`) confere a revisão por esse endereço: a API pronta, uma predição e a versão que responde. Se ele falha, a revisão perde a etiqueta, e o tráfego fica onde estava (o rollback automático); se passa, a revisão recebe 10% do tráfego.
+2. **Produção:** espera a aprovação de quem revisa o ambiente `production` (*Settings > Environments*), que aceita só as tags de versão; aprovado, passa todo o tráfego à revisão nova e implanta o Gerador de Anúncios.
+
+Um deploy roda de cada vez. Para implantar de novo uma versão já lançada, use o botão *Run workflow* do workflow Deploy, na aba *Actions*, com a tag: as imagens da versão, construídas uma vez só, são reaproveitadas. O workflow entra no Google Cloud sem chave, pela federação de identidade, e lê o projeto das variáveis do repositório que o `bootstrap.sh` mostra no fim: `GCP_PROJECT_ID`, `GCP_REGION` e `GCP_WORKLOAD_IDENTITY_PROVIDER`. O histórico dos deploys fica no ambiente `production`, na página inicial do repositório.
+
+Diante de um defeito em produção, primeiro o rollback, à mão, devolvendo o tráfego a uma revisão anterior, sem construir nada; depois, a correção, pelo fluxo de sempre (veja o [CONTRIBUTING.md](CONTRIBUTING.md)):
+
+```bash
+gcloud run revisions list --region=southamerica-east1 --service=pet-adoption-api
+gcloud run services update-traffic --region=southamerica-east1 --to-revisions=<revisão>=100 pet-adoption-api
+```
 
 Na nuvem, a API carrega o `@champion` do servidor do MLflow com um token de identidade da conta de serviço dela (`PET_ADOPTION_MLFLOW__IDENTITY_TOKEN=true`), e os registros saem em JSON, uma linha por evento, com a gravidade no campo `severity`, que o Cloud Logging lê. Os serviços escalam a zero: a primeira visita depois de um tempo sem uso espera a API e o servidor do MLflow subirem, em até um minuto, e o Gerador de Anúncios espera até 90 segundos (`LISTING_GENERATOR_TIMEOUT`). Os endereços da API e do Gerador de Anúncios aparecem no fim de cada deploy e no console do Cloud Run.
 

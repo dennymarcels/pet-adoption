@@ -20,6 +20,8 @@ uv run pre-commit install
 - `tests/`: os testes automatizados.
 - `docker/`: os Dockerfiles das imagens de container, construídas a partir da raiz do repositório; o `.dockerignore`, na raiz, lista o que pode entrar nelas.
 - `compose.yaml` e `compose.override.yaml`: o ambiente local com o Docker Compose, a base e o arquivo do desenvolvimento.
+- `infra/gcloud/`: o script que cria, uma vez, os recursos de produção no Google Cloud.
+- `scripts/`: o teste de fumaça do deploy.
 - `docs/adr/`: os registros de decisões de arquitetura.
 
 ## Fluxo de trabalho
@@ -31,6 +33,9 @@ O projeto segue o fluxo de trabalho GitHub Flow:
 3. Se a mudança alterou os dados, o código das etapas do pipeline ou um experimento, rode o pipeline com `uv run just train`, com o servidor do MLflow ligado (`uv run just up`), para o `dvc.lock` entrar no commit e a avaliação ficar registrada (a promoção do modelo, com `uv run just promote`, é uma decisão à parte, depois da integração), e envie os dados e o modelo ao remoto com `uv run dvc push`. Envie a branch e abra um pull request para a `main`, preenchendo o template. O título do pull request segue o mesmo padrão das mensagens, porque vira a mensagem do commit na `main`.
 4. A integração contínua, no GitHub Actions, confere o pull request a cada push: os hooks do pre-commit, a suíte nas versões do Python que o projeto aceita, as vulnerabilidades das dependências, as imagens de container (a construção, o teste de fumaça e as vulnerabilidades) e o título.
 5. Depois da revisão, com a integração contínua verde, o pull request é integrado por squash, e a branch é apagada.
+6. Se o título lança uma versão, a tag dela dispara o deploy: o canário, com o teste de fumaça e 10% do tráfego, e a produção, com a aprovação do ambiente `production`. Só uma versão lançada vai para a produção, nunca uma branch.
+
+Um defeito em produção segue o mesmo fluxo, sem atalho: primeiro o rollback, à mão, pelo comando do [README](README.md#produção); depois a correção, numa branch `fix/` a partir da `main`, com um teste que reproduz o defeito, que lança uma versão de correção e passa pelo mesmo canário.
 
 A branch `main` é protegida: nenhuma mudança entra nela sem um pull request com a integração contínua verde.
 
