@@ -18,3 +18,4 @@ mlflow:
   experiment: pet-adoption  # o experimento das execuções do pipeline
   tuning_experiment: pet-adoption-tuning  # o experimento das buscas
   model_name: pet-adoption  # o modelo no registro
+  identity_token: false  # true: com o token do Google, para o servidor no Cloud Run
