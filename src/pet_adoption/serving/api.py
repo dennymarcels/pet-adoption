@@ -11,6 +11,7 @@ __all__ = [
     "create_app",
     "get_model",
     "to_frame",
+    "decide",
     "predict",
     "predict_batch",
     "live",
@@ -33,6 +34,7 @@ import structlog
 import uvicorn
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
+from numpy.typing import NDArray
 
 from pet_adoption import __version__
 from pet_adoption.config import get_settings
@@ -97,14 +99,30 @@ def to_frame(listings: list[Listing]) -> pd.DataFrame:
     return frame.reindex(columns=INPUT_COLUMNS).fillna(np.nan)
 
 
+def decide(probabilities: NDArray[np.float64]) -> list[bool]:
+    """Decide, pelo limiar da configuração, a adoção em até 30 dias.
+
+    Args:
+        probabilities: a probabilidade de adoção de cada anúncio.
+
+    Returns:
+        Para cada anúncio, na mesma ordem, se a probabilidade chega ao limiar.
+    """
+    predictions: list[bool] = (
+        probabilities >= get_settings().serving.threshold
+    ).tolist()
+    return predictions
+
+
 @router.post("/predict")
 def predict(listing: Listing, model: Model) -> Prediction:
     """Estima a probabilidade de o pet do anúncio ser adotado em até 30 dias."""
-    threshold = get_settings().serving.threshold
-    (probability,) = model.predict_proba(to_frame([listing]))
+    probabilities = model.predict_proba(to_frame([listing]))
+    (probability,) = probabilities
+    (prediction,) = decide(probabilities)
     return Prediction(
         probability=probability,
-        prediction=bool(probability >= threshold),
+        prediction=prediction,
         model_version=model.version,
         package_version=__version__,
     )
@@ -113,11 +131,10 @@ def predict(listing: Listing, model: Model) -> Prediction:
 @router.post("/predict/batch")
 def predict_batch(batch: BatchRequest, model: Model) -> BatchPrediction:
     """Estima a probabilidade de adoção em até 30 dias de cada anúncio do lote."""
-    threshold = get_settings().serving.threshold
     probabilities = model.predict_proba(to_frame(batch.listings))
     return BatchPrediction(
         probabilities=probabilities.tolist(),
-        predictions=(probabilities < threshold).tolist(),
+        predictions=decide(probabilities),
         model_version=model.version,
         package_version=__version__,
     )
