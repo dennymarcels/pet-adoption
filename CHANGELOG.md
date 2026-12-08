@@ -6,6 +6,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 <!-- versões -->
 
+## [0.22.0](../../compare/v0.21.0...v0.22.0) - 2026-12-08
+
+### Adicionado
+
+- Devolve a predição de adoção pelo limiar da configuração.
+
 ## [0.21.0](../../compare/v0.20.0...v0.21.0) - 2026-12-08
 
 ### Adicionado
