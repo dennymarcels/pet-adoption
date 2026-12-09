@@ -17,6 +17,7 @@ uv run pre-commit install
 - `data/`: os dados, versionados pelo DVC, e não pelo Git: em `raw/`, a extração, que só muda pela ingestão dos lotes novos, sem alterar as linhas que já estão nela; em `prepared/` e `quarantine/`, as saídas da preparação: os anúncios válidos, ainda brutos, e os inválidos; em `incoming/`, fora do Git, a zona de chegada dos lotes.
 - `dvc.yaml` e `dvc.lock`: o pipeline e o registro da última execução.
 - `artifacts/`: o modelo treinado pelo pipeline, com a limpeza dentro, e o experimento que o treinou, fora do Git.
+- `pipelines/`: os fluxos do Prefect, que orquestram o pipeline, fora do pacote: só chamam os comandos do projeto.
 - `tests/`: os testes automatizados.
 - `docker/`: os Dockerfiles das imagens de container, construídas a partir da raiz do repositório; o `.dockerignore`, na raiz, lista o que pode entrar nelas.
 - `compose.yaml` e `compose.override.yaml`: o ambiente local com o Docker Compose, a base e o arquivo do desenvolvimento.
