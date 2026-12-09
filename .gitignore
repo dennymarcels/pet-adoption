@@ -5,6 +5,9 @@ __pycache__/
 # Notebooks: cópias automáticas do Jupyter
 .ipynb_checkpoints/
 
+# Dados: a zona de chegada dos lotes novos, que o comando ingest anexa à extração
+data/incoming/
+
 # Artefatos gerados pelo pipeline: modelo e predições
 artifacts/
 

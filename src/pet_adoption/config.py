@@ -47,6 +47,9 @@ class PathsSettings(BaseModel):
     model: Path
     quarantine: Path
     experiment: FilePath
+    # a zona de chegada dos lotes novos: uma pasta local ou, na nuvem, um
+    # endereço como gs://<bucket>/incoming, que não é um caminho desta máquina
+    incoming: str
 
     @field_validator(
         "data", "prepared", "model", "quarantine", "experiment", mode="before"
@@ -56,6 +59,15 @@ class PathsSettings(BaseModel):
         """Interpreta os caminhos relativos a partir da raiz do repositório."""
         path = Path(value)
         return path if path.is_absolute() else _PROJECT_ROOT / path
+
+    @field_validator("incoming", mode="before")
+    @classmethod
+    def resolve_local_from_root(cls, value: str | Path) -> str:
+        """Interpreta a pasta local relativa a partir da raiz do repositório."""
+        if "://" in str(value):
+            return str(value)
+        path = Path(value)
+        return str(path if path.is_absolute() else _PROJECT_ROOT / path)
 
 
 class LoggingSettings(BaseModel):

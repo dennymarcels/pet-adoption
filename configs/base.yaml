@@ -7,6 +7,7 @@ paths:
   model: artifacts/model.skops
   quarantine: data/quarantine/listings.csv  # linhas recusadas pela validação
   experiment: configs/experiments/logistic_regression.yaml  # o experimento do treino
+  incoming: data/incoming  # a zona de chegada dos lotes novos; na nuvem, gs://<bucket>/incoming
 logging:
   level: INFO
   format: console  # legível no terminal; em produção, json

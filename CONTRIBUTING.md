@@ -14,14 +14,14 @@ uv run pre-commit install
 - `app/`: o Gerador de Anúncios, a interface web, fora do pacote: a página (`listing_generator.py`), o cliente da API, o anúncio e a configuração dela; a do servidor do Streamlit fica em `.streamlit/config.toml`.
 - `configs/`: a configuração versionada: `base.yaml`, com os caminhos, os registros e o servidor do MLflow; os experimentos de treino, em `experiments/`; a regra de seleção entre modelos, em `selection.yaml`; a busca de hiperparâmetros, em `tuning.yaml`; e a do Gerador de Anúncios, em `listing_generator.yaml`, com o modelo de texto do anúncio, `listing_template.j2`.
 - `notebooks/`: o notebook de prova de conceito, que deu origem ao projeto.
-- `data/`: os dados, versionados pelo DVC, e não pelo Git: em `raw/`, a base original, que nunca é alterada; em `prepared/` e `quarantine/`, as saídas da preparação: os anúncios válidos, ainda brutos, e os inválidos.
+- `data/`: os dados, versionados pelo DVC, e não pelo Git: em `raw/`, a extração, que só muda pela ingestão dos lotes novos, sem alterar as linhas que já estão nela; em `prepared/` e `quarantine/`, as saídas da preparação: os anúncios válidos, ainda brutos, e os inválidos; em `incoming/`, fora do Git, a zona de chegada dos lotes.
 - `dvc.yaml` e `dvc.lock`: o pipeline e o registro da última execução.
 - `artifacts/`: o modelo treinado pelo pipeline, com a limpeza dentro, e o experimento que o treinou, fora do Git.
 - `tests/`: os testes automatizados.
 - `docker/`: os Dockerfiles das imagens de container, construídas a partir da raiz do repositório; o `.dockerignore`, na raiz, lista o que pode entrar nelas.
 - `compose.yaml` e `compose.override.yaml`: o ambiente local com o Docker Compose, a base e o arquivo do desenvolvimento.
 - `infra/gcloud/`: o script que cria, uma vez, os recursos de produção no Google Cloud.
-- `scripts/`: o teste de fumaça do deploy.
+- `scripts/`: o teste de fumaça do deploy e o gerador de lotes, que simula a chegada de anúncios novos.
 - `docs/adr/`: os registros de decisões de arquitetura.
 
 ## Fluxo de trabalho

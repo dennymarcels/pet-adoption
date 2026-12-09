@@ -294,3 +294,25 @@ def test_version_option_shows_the_installed_version() -> None:
 
     assert result.exit_code == 0
     assert result.stdout == f"pet-adoption {__version__}\n"
+
+
+def test_ingest_appends_the_new_listings_of_the_incoming_zone(
+    make_listings: ListingFactory,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    raw_path = tmp_path / "raw.csv"
+    make_listings({}, {}).to_csv(raw_path, index=False)
+    incoming = tmp_path / "incoming"
+    incoming.mkdir()
+    make_listings({"id_pet": "P00002"}, {"id_pet": "P00003"}).to_csv(
+        incoming / "batch_3.csv", index=False
+    )
+    monkeypatch.setenv("PET_ADOPTION_PATHS__DATA", str(raw_path))
+    monkeypatch.setenv("PET_ADOPTION_PATHS__INCOMING", str(incoming))
+
+    result = CliRunner().invoke(app, ["ingest"])
+
+    assert result.exit_code == 0, result.output
+    assert "1 anúncios novos na extração, de 1 lotes; 1 repetidos" in result.output
+    assert len(pd.read_csv(raw_path)) == 3
