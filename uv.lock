@@ -3707,6 +3707,7 @@ version = "0.22.1"
 source = { editable = "." }
 default-groups = ["dev", "ui"]
 dependencies = [
+    { name = "fsspec" },
     { name = "mlflow-skinny" },
     { name = "numpy" },
     { name = "optuna" },
@@ -3757,6 +3758,7 @@ ui = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", marker = "extra == 'serving'", specifier = ">=0.143.1" },
+    { name = "fsspec", specifier = ">=2026.9.0" },
     { name = "mlflow-skinny", specifier = ">=3.17.2" },
     { name = "numpy", specifier = ">=2.5.3" },
     { name = "optuna", specifier = ">=5.0.0" },

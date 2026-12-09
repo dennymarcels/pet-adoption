@@ -70,6 +70,21 @@ def test_log_file_is_optional_and_relative_to_the_root(
     assert get_settings().logging.file == root / "logs" / "api.log"
 
 
+def test_incoming_zone_is_local_and_relative_to_the_root() -> None:
+    incoming = Path(get_settings().paths.incoming)
+
+    assert incoming.is_absolute()
+    assert incoming.parts[-2:] == ("data", "incoming")
+
+
+def test_incoming_zone_in_the_cloud_is_kept_as_an_address(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PET_ADOPTION_PATHS__INCOMING", "gs://bucket/incoming")
+
+    assert get_settings().paths.incoming == "gs://bucket/incoming"
+
+
 def test_dotenv_ignores_variables_without_the_prefix(env_file: Path) -> None:
     env_file.write_text(
         "COMPOSE_PROJECT_NAME=pet-adoption\nPET_ADOPTION_LOGGING__LEVEL=DEBUG\n"

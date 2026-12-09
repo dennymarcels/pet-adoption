@@ -190,6 +190,21 @@ Os valores do experimento só vêm do arquivo e da linha de comando: o `.env` e 
 
 Os dados ficam fora do Git, versionados pelo [DVC](https://dvc.org/): o Git guarda só um arquivo pequeno para cada um, como `data/raw/pets_adoption_br.csv.dvc`, com o hash do conteúdo, e o conteúdo fica no remoto do DVC, configurado no `.dvc/config`, a pasta `dvc-storage` ao lado do repositório. O `uv run dvc pull` traz os dados da versão do commit atual; depois de mudar os dados, o `uv run dvc push` os envia ao remoto.
 
+## Lotes novos
+
+Os anúncios novos chegam em lotes, na zona de chegada: a pasta `data/incoming/`, fora do Git, ou outra, pelo campo `paths.incoming` da configuração. O comando `ingest` anexa à extração, `data/raw/pets_adoption_br.csv`, os anúncios dos lotes cujo `id_pet` ainda não está nela: um lote que chega 2 vezes não muda a extração, e um lote sem as colunas da extração é recusado. A exceção é a correção de um anúncio recusado: se o `id_pet` está na quarentena, `data/quarantine/listings.csv`, a versão do lote substitui a linha antiga. Depois, o `uv run just train` treina com a extração nova, e o `dvc repro` atualiza também o ponteiro dela, `data/raw/pets_adoption_br.csv.dvc`:
+
+```bash
+uv run pet-adoption ingest
+uv run just train
+```
+
+Os lotes vêm do gerador de `scripts/generate_batch.py`, que simula a chegada dos anúncios: a mesma semente gera o mesmo lote, e os parâmetros de *drift* mudam a população, o preço e a relação com o alvo. Com a semente 2026 e os valores padrão, ele gera a base do projeto. O comando abaixo grava 500 anúncios em `data/incoming/batch_23000.csv`; `--help` mostra os parâmetros, e `--mode` escolhe o momento do anúncio (`full`, com o alvo; `batch`, na publicação; `labels`, só o alvo, 30 dias depois):
+
+```bash
+uv run scripts/generate_batch.py --seed 7 --first-id 23000 --n 500
+```
+
 ## Rastreamento
 
 As avaliações ficam no [MLflow](https://mlflow.org/), num servidor local, um container do ambiente local (`uv run just up`), que guarda as execuções no banco `mlflow.db` e os artefatos na pasta `mlartifacts/`, na raiz do repositório e fora do Git. A interface fica em http://127.0.0.1:5000: cada execução do experimento `pet-adoption` tem o experimento do treino, as métricas do conjunto de teste, o modelo e as tags `data_md5` e `model_md5`, o hash dos dados brutos e o do modelo, iguais aos do DVC. Cada versão registrada leva as tags `model_sha256`, o hash do arquivo do modelo guardado pelo servidor, conferido na leitura, e `package_version`, a versão do pacote que o gravou, porque o modelo depende dos transformadores do pacote. O endereço do servidor, o nome do experimento e o do modelo ficam no grupo `mlflow` do `configs/base.yaml`.

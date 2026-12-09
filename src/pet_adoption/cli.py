@@ -6,6 +6,7 @@ __all__ = [
     "start",
     "prepare_data",
     "parse_overrides",
+    "ingest",
     "prepare",
     "train",
     "evaluate",
@@ -35,6 +36,7 @@ from pet_adoption.config import (
 )
 from pet_adoption.data.clean import add_target
 from pet_adoption.data.extract import load_listings
+from pet_adoption.data.ingest import ingest as ingest_batches
 from pet_adoption.data.split import split
 from pet_adoption.data.validate import validate_raw
 from pet_adoption.logs import configure_logging
@@ -135,6 +137,25 @@ def parse_overrides(overrides: list[str]) -> dict[str, Any]:
             target = target.setdefault(parent, {})
         target[field] = yaml.safe_load(value)
     return values
+
+
+@app.command()
+def ingest(source: str | None = None) -> None:
+    """Anexa à extração os anúncios novos dos lotes que chegaram.
+
+    A origem é o arquivo de um lote ou uma pasta de lotes, local ou na nuvem
+    (gs://...); sem a opção, a zona de chegada, `paths.incoming`. Os anúncios
+    cujo `id_pet` já está na extração, `paths.data`, são descartados, menos os
+    que estão na quarentena, `paths.quarantine`: esses são correções e
+    substituem a linha antiga.
+    """
+    paths = start("ingest").paths
+    result = ingest_batches(source or paths.incoming, paths.data, paths.quarantine)
+    typer.echo(
+        f"Anúncios novos na extração: {result.new}. "
+        f"Corrigidos da quarentena: {result.corrected}. "
+        f"Lotes lidos: {result.batches}. Repetidos descartados: {result.repeated}."
+    )
 
 
 @app.command()

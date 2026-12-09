@@ -6,8 +6,8 @@ from pathlib import Path
 import mlflow
 import pandas as pd
 import pytest
-import yaml
 from conftest import EXPERIMENTS, ListingFactory
+from dvc_data.hashfile.hash import file_md5 as dvc_md5
 from mlflow import MlflowClient
 from mlflow.models import infer_signature
 from sklearn.dummy import DummyClassifier
@@ -38,11 +38,11 @@ ROOT = Path(__file__).parents[2]
 
 
 def test_file_md5_is_the_hash_of_dvc() -> None:
-    # a cópia dos dados brutos nas fixtures tem o mesmo conteúdo do arquivo do DVC
-    dvc_file = yaml.safe_load((ROOT / "data/raw/pets_adoption_br.csv.dvc").read_text())
-    copy = ROOT / "tests/characterization/fixtures/listings.csv"
+    # o hash do mesmo arquivo pela função do próprio DVC, e não pelo ponteiro da
+    # extração, que muda a cada lote ingerido
+    listings = ROOT / "tests/characterization/fixtures/listings.csv"
 
-    assert file_md5(copy) == dvc_file["outs"][0]["md5"]
+    assert file_md5(listings) == dvc_md5(str(listings))
 
 
 @pytest.mark.slow
