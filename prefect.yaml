@@ -1,0 +1,44 @@
+# A implantação do fluxo de treino no Prefect da nuvem (infra/prefect/), aplicada
+# por `uv run just deploy-flow`: o treino roda num Cloud Run Job, pelo work pool
+# pet-adoption, toda segunda-feira e a cada lote que chega à zona de chegada.
+name: pet-adoption
+prefect-version: 3.8.8
+
+# nada a construir nem a enviar: a imagem dos treinos vem do bootstrap.sh, e o
+# código, do clone que o run-flow.sh faz no começo de cada execução
+build: null
+push: null
+
+# a execução começa na pasta do clone, com o código da main do momento
+pull:
+  - prefect.deployments.steps.set_working_directory:
+      directory: /work/pet-adoption
+
+deployments:
+  - name: production
+    description: O treino de produção, com os dados no bucket e o pull request dos dados.
+    entrypoint: pipelines/flows.py:train_pipeline
+    work_pool:
+      name: pet-adoption
+    # na nuvem, os dados vêm do bucket e voltam a ele, com o pull request
+    parameters:
+      publish: true
+    # só uma execução de cada vez: 2 treinos ao mesmo tempo disputariam o
+    # registro do modelo e a branch dos dados
+    concurrency_limit: 1
+    # a agenda pega os lotes que chegaram sem aviso: toda segunda, às 6h de
+    # São Paulo
+    schedules:
+      - cron: "0 6 * * 1"
+        timezone: America/Sao_Paulo
+    # o gatilho roda o fluxo com o lote que acabou de chegar: o gerador emite o
+    # evento ao gravar o lote, com o endereço dele
+    triggers:
+      - type: event
+        enabled: true
+        match:
+          prefect.resource.id: pet-adoption.batch.*
+        expect:
+          - pet-adoption.batch.arrived
+        parameters:
+          source: "{{ event.payload.source }}"

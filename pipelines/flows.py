@@ -5,6 +5,11 @@ própria: o grafo das etapas e o cache ficam no `dvc.yaml`, e cada etapa, num
 comando do pacote. Cada tarefa roda um comando e leva a saída dele aos
 registros da tarefa, na interface do Prefect.
 
+Na nuvem, a implantação (`prefect.yaml`) roda o fluxo com `publish`: os dados
+e o cache de execuções vêm do remoto do DVC no começo e voltam a ele no fim, e
+os ponteiros novos (o `dvc.lock` e o da extração) seguem num pull request, para
+a revisão de uma pessoa.
+
 Para rodar na sua máquina, com o servidor do Prefect e o do MLflow ligados:
     uv run just pipeline
 """
@@ -18,6 +23,10 @@ __all__ = [
     "test_model",
     "promote",
     "summarize",
+    "pull_data",
+    "push_data",
+    "commit_data",
+    "open_pull_request",
     "train_pipeline",
 ]
 
@@ -29,6 +38,7 @@ import sys
 import pandas as pd
 from prefect import flow, get_run_logger, task
 from prefect.artifacts import create_markdown_artifact
+from prefect.runtime import flow_run
 from prefect.tasks import exponential_backoff
 
 from pet_adoption.config import get_settings
@@ -39,6 +49,9 @@ from pet_adoption.config import get_settings
 _RETRIES = 3
 _RETRY_DELAYS = exponential_backoff(backoff_factor=10)
 _RETRY_JITTER = 0.5
+
+# a mensagem do commit dos dados, que é também o título do pull request
+DATA_COMMIT = "chore(data): anexa os anúncios novos e retreina o modelo"
 
 
 class CommandError(RuntimeError):
@@ -162,24 +175,106 @@ def summarize(ingestion: str, promotion: str) -> str:
     return summary
 
 
+@task(
+    name="pull-data",
+    retries=_RETRIES,
+    retry_delay_seconds=_RETRY_DELAYS,
+    retry_jitter_factor=_RETRY_JITTER,
+)
+def pull_data() -> str:
+    """Traz do remoto do DVC os dados e o cache de execuções.
+
+    Com o cache de execuções, a máquina nova de cada treino pula as etapas que
+    já rodaram com as mesmas entradas, como a sua máquina.
+    """
+    return run_command("dvc", "pull", "--run-cache")
+
+
+@task(
+    name="push-data",
+    retries=_RETRIES,
+    retry_delay_seconds=_RETRY_DELAYS,
+    retry_jitter_factor=_RETRY_JITTER,
+)
+def push_data() -> str:
+    """Leva ao remoto do DVC os dados novos e o cache de execuções."""
+    return run_command("dvc", "push", "--run-cache")
+
+
+@task(name="commit-data")
+def commit_data() -> str | None:
+    """Grava os ponteiros novos do DVC num commit, numa branch própria.
+
+    Returns:
+        A branch do commit, com o nome da execução; nenhuma, se os ponteiros
+        não mudaram (nenhum anúncio novo): nada a revisar.
+    """
+    if not run_command("git", "status", "--porcelain", "--untracked-files=no"):
+        get_run_logger().info("Os dados não mudaram: nada a revisar.")
+        return None
+    branch = f"data/{flow_run.get_name()}"
+    run_command("git", "switch", "--create", branch)
+    run_command("git", "commit", "--all", "--message", DATA_COMMIT)
+    return branch
+
+
+@task(
+    name="open-pull-request",
+    retries=_RETRIES,
+    retry_delay_seconds=_RETRY_DELAYS,
+    retry_jitter_factor=_RETRY_JITTER,
+)
+def open_pull_request(branch: str, summary: str) -> str:
+    """Empurra a branch dos dados e abre o pull request, com o resumo.
+
+    Returns:
+        O endereço do pull request.
+    """
+    run_command("git", "push", "--set-upstream", "origin", branch)
+    return run_command(
+        "gh",
+        "pr",
+        "create",
+        "--base",
+        "main",
+        "--head",
+        branch,
+        "--title",
+        DATA_COMMIT,
+        "--body",
+        summary,
+    )
+
+
 @flow(name="train-pipeline")
-def train_pipeline(source: str | None = None) -> str:
+def train_pipeline(source: str | None = None, publish: bool = False) -> str:
     """Treina, avalia, testa e promove o modelo com os anúncios novos.
 
     Args:
         source: o lote, ou a pasta de lotes, a anexar à extração; sem ele, a
             zona de chegada da configuração.
+        publish: se os dados vêm do remoto do DVC e voltam a ele, com o pull
+            request dos ponteiros novos, como na nuvem.
 
     Returns:
         O resumo da execução.
     """
+    if publish:
+        pull_data()
     ingestion = ingest(source)
     train()
     evaluate()
     test_model()
     promotion = promote()
-    return summarize(ingestion, promotion)
+    summary = summarize(ingestion, promotion)
+    if publish:
+        push_data()
+        branch = commit_data()
+        if branch:
+            open_pull_request(branch, summary)
+    return summary
 
 
 if __name__ == "__main__":
-    train_pipeline(*sys.argv[1:2])
+    # o lote, se vier no comando, como em `uv run just pipeline <lote>`
+    train_pipeline(sys.argv[1] if len(sys.argv) > 1 else None)
