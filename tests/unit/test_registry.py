@@ -278,6 +278,31 @@ def test_challenger_with_another_input_replaces_the_champion(
 
 
 @pytest.mark.slow
+def test_the_same_experiment_retrained_replaces_the_champion(
+    experiment: ExperimentSettings,
+    register_version: Callable[[ExperimentSettings], None],
+    separable_data: pd.DataFrame,
+    mlflow_uri: str,
+) -> None:
+    settings = get_settings().mlflow
+    register_version(experiment)
+    promote(settings, SELECTION, separable_data)
+    register_version(experiment)
+
+    result = promote(settings, SELECTION, separable_data)
+
+    assert result == Promotion("2", "1", promoted=True, retrained=True)
+    client = MlflowClient(mlflow_uri)
+    assert (
+        str(client.get_model_version_by_alias("pet-adoption", "champion").version)
+        == "2"
+    )
+    assert (
+        client.get_model_version("pet-adoption", "2").tags["promotion"] == "retrained"
+    )
+
+
+@pytest.mark.slow
 def test_champion_is_not_compared_with_itself(
     experiment: ExperimentSettings,
     register_version: Callable[[ExperimentSettings], None],

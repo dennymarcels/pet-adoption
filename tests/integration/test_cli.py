@@ -192,8 +192,13 @@ def test_promote_promotes_the_first_challenger(
             "Versão 2 promovida a @champion, no lugar da versão 1: "
             "o contrato de entrada mudou.",
         ),
+        (
+            Promotion("2", "1", promoted=True, retrained=True),
+            "Versão 2 promovida a @champion, no lugar da versão 1: "
+            "o mesmo experimento, treinado com os dados mais recentes.",
+        ),
     ],
-    ids=["promoted", "rejected", "already-champion", "contract"],
+    ids=["promoted", "rejected", "already-champion", "contract", "retrained"],
 )
 def test_promote_describes_the_decision(
     data_path: Path, mocker: MockerFixture, promotion: Promotion, message: str
