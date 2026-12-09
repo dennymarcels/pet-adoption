@@ -1,6 +1,5 @@
 """Testes do gerador de lotes, que simula a chegada de anúncios novos."""
 
-import hashlib
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -8,15 +7,15 @@ from typing import Any
 import generate_batch
 import pandas as pd
 import pytest
-import yaml
 from generate_batch import BATCH_ARRIVED, Mode, announce, app, generate, select_columns
 from prefect.settings import PREFECT_API_URL, temporary_settings
 from typer.testing import CliRunner
 
 from pet_adoption.data.validate import validate_raw
 
-# o ponteiro do DVC da base do projeto, com o hash do arquivo
-BASE_POINTER = Path(__file__).parents[2] / "data" / "raw" / "pets_adoption_br.csv.dvc"
+# a cópia da base do projeto, de antes de qualquer lote: a extração cresce a cada
+# lote ingerido
+BASE = Path(__file__).parents[1] / "characterization" / "fixtures" / "listings.csv"
 
 
 @pytest.fixture(autouse=True)
@@ -49,8 +48,7 @@ def test_the_base_seed_generates_the_project_base(tmp_path: Path) -> None:
     path = tmp_path / "base.csv"
     generate(3000, seed=2026).to_csv(path, index=False)
 
-    expected = yaml.safe_load(BASE_POINTER.read_text())["outs"][0]["md5"]
-    assert hashlib.md5(path.read_bytes()).hexdigest() == expected
+    assert path.read_bytes() == BASE.read_bytes()
 
 
 def test_the_ids_start_at_the_first_id() -> None:

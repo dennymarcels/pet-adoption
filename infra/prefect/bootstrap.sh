@@ -101,14 +101,16 @@ for secret in prefect-database-url prefect-auth-string; do
     gcloud secrets add-iam-policy-binding "$secret" \
         --member="serviceAccount:$SERVER_ACCOUNT" --role=roles/secretmanager.secretAccessor --format=none
 done
-# o worker: ler a senha do servidor, criar e acompanhar os Jobs do Cloud Run e
-# rodá-los com a conta do treino
+# o worker: ler a senha do servidor, criar e acompanhar os Jobs do Cloud Run,
+# com a imagem dos treinos, e rodá-los com a conta do treino
 gcloud secrets add-iam-policy-binding prefect-auth-string \
     --member="serviceAccount:$WORKER_ACCOUNT" --role=roles/secretmanager.secretAccessor --format=none
 gcloud projects add-iam-policy-binding "$PROJECT_ID" \
     --member="serviceAccount:$WORKER_ACCOUNT" --role=roles/run.developer --condition=None --format=none
 gcloud iam service-accounts add-iam-policy-binding "$TRAINING_ACCOUNT" \
     --member="serviceAccount:$WORKER_ACCOUNT" --role=roles/iam.serviceAccountUser --format=none
+gcloud artifacts repositories add-iam-policy-binding pet-adoption --location="$REGION" \
+    --member="serviceAccount:$WORKER_ACCOUNT" --role=roles/artifactregistry.reader --format=none
 # o treino: ler e gravar os dados no bucket e ler os segredos que o Job recebe
 gcloud storage buckets add-iam-policy-binding "$BUCKET" \
     --member="serviceAccount:$TRAINING_ACCOUNT" --role=roles/storage.objectUser --format=none

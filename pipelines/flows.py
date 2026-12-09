@@ -50,6 +50,13 @@ _RETRIES = 3
 _RETRY_DELAYS = exponential_backoff(backoff_factor=10)
 _RETRY_JITTER = 0.5
 
+# o ambiente dos comandos, sem um terminal: os registros em JSON e o MLflow sem
+# as barras de progresso
+_COMMAND_ENV = {
+    "PET_ADOPTION_LOGGING__FORMAT": "json",
+    "MLFLOW_ENABLE_ARTIFACTS_PROGRESS_BAR": "false",
+}
+
 # a mensagem do commit dos dados, que é também o título do pull request
 DATA_COMMIT = "chore(data): anexa os anúncios novos e retreina o modelo"
 
@@ -61,8 +68,9 @@ class CommandError(RuntimeError):
 def run_command(*command: str) -> str:
     """Roda um comando do projeto e leva a saída dele aos registros da tarefa.
 
-    Os registros do comando saem em JSON, uma linha por evento, como na nuvem:
-    sem um terminal, as cores do formato do console só atrapalham.
+    Os registros do comando saem em JSON, uma linha por evento, como na nuvem,
+    e sem as barras de progresso do MLflow: sem um terminal, as cores do
+    formato do console e as barras só atrapalham.
 
     Args:
         command: o comando e os argumentos, como `"dvc", "repro"`.
@@ -79,7 +87,7 @@ def run_command(*command: str) -> str:
         command,
         capture_output=True,
         text=True,
-        env=os.environ | {"PET_ADOPTION_LOGGING__FORMAT": "json"},
+        env=os.environ | _COMMAND_ENV,
         check=False,
     )
     for line in (result.stderr + result.stdout).splitlines():
