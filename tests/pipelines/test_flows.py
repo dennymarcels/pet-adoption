@@ -11,7 +11,7 @@ from prefect.exceptions import ParameterTypeError
 from prefect.testing.utilities import prefect_test_harness
 
 from pipelines import flows
-from pipelines.flows import CommandError, run_command, train_pipeline
+from pipelines.flows import DATA_COMMIT, CommandError, run_command, train_pipeline
 
 Command = tuple[str, ...]
 
@@ -133,6 +133,46 @@ def test_an_invalid_parameter_is_refused_before_any_command(
         train_pipeline(source=["data/incoming"])  # type: ignore[call-overload]
 
     assert commands == []
+
+
+def test_publishing_brings_the_data_and_opens_the_pull_request(
+    commands: list[Command],
+) -> None:
+    summary = train_pipeline(publish=True)
+
+    branch = commands[8][3]
+    assert branch.startswith("data/")
+    assert commands[:3] == [
+        ("dvc", "pull"),
+        ("pet-adoption", "ingest"),
+        ("dvc", "repro", "--pull", "train"),
+    ]
+    assert commands[6:] == [
+        ("dvc", "push", "--run-cache"),
+        ("git", "status", "--porcelain", "--untracked-files=no"),
+        ("git", "switch", "--create", branch),
+        ("git", "commit", "--all", "--message", DATA_COMMIT),
+        ("git", "push", "--set-upstream", "origin", branch),
+        ("gh", "pr", "create", "--base", "main", "--head", branch,
+         "--title", DATA_COMMIT, "--body", summary),
+    ]  # fmt: skip
+
+
+def test_without_new_data_there_is_no_pull_request(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[Command] = []
+
+    def fake_run(*command: str) -> str:
+        calls.append(command)
+        # o git status sem nada: os ponteiros do DVC não mudaram
+        return "" if command[:2] == ("git", "status") else "ok"
+
+    monkeypatch.setattr(flows, "run_command", fake_run)
+
+    train_pipeline(publish=True)
+
+    assert calls[-1] == ("git", "status", "--porcelain", "--untracked-files=no")
 
 
 @flow
