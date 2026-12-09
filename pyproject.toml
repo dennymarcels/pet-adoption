@@ -8,6 +8,7 @@ license-files = ["LICENSE"]
 authors = [{ name = "Equipe pet-adoption", email = "pet-adoption@example.com" }]
 requires-python = ">=3.12"
 dependencies = [
+    "fsspec>=2026.9.0",
     "mlflow-skinny>=3.17.2",
     "numpy>=2.5.3",
     "optuna>=5.0.0",
@@ -81,18 +82,19 @@ pyasn1 = "2026-10-27T23:59:59Z"
 streamlit = "2026-10-21T23:59:59Z"
 
 [tool.mypy]
-files = ["src", "tests", "app"]
+files = ["src", "tests", "app", "scripts"]
 # onde o mypy deve procurar os módulos: o pacote, em src, os de tests, como o
-# conftest.py, e os da interface, em app
-mypy_path = ["src", "tests", "app"]
+# conftest.py, os da interface, em app, e os scripts, como o gerador de lotes
+mypy_path = ["src", "tests", "app", "scripts"]
 # entende os modelos do Pydantic, inclusive os campos das configurações
 plugins = ["pydantic.mypy"]
-# o modo estrito, em todo o código verificado: o pacote, os testes e a interface
+# o modo estrito, em todo o código verificado: o pacote, os testes, a interface e
+# os scripts
 strict = true
 
 [[tool.mypy.overrides]]
 # bibliotecas sem anotações de tipo nem stubs
-module = ["sklearn.*", "skops.*"]
+module = ["sklearn.*", "skops.*", "fsspec.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
@@ -130,12 +132,13 @@ convention = "google"
 fail_under = 97
 
 [tool.pytest.ini_options]
-# executa também os exemplos das docstrings do pacote; mede a cobertura do pacote
-# e a da interface
-addopts = "--doctest-modules --strict-markers --cov=pet_adoption --cov=app --cov-report=term-missing"
+# executa também os exemplos das docstrings do pacote; mede a cobertura do pacote,
+# a da interface e a dos scripts
+addopts = "--doctest-modules --strict-markers --cov=pet_adoption --cov=app --cov=scripts --cov-report=term-missing"
 testpaths = ["tests", "src"]
-# os testes importam os módulos da interface pelo nome, como o Streamlit
-pythonpath = ["app"]
+# os testes importam os módulos da interface pelo nome, como o Streamlit, e os
+# scripts, como o gerador de lotes
+pythonpath = ["app", "scripts"]
 # os avisos de descontinuação que o próprio MLflow emite, por recursos que ele
 # usa do SQLAlchemy e do Python, e não o projeto
 filterwarnings = ["ignore::DeprecationWarning:mlflow"]
