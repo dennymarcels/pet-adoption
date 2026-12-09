@@ -12,11 +12,16 @@ Os modos de saída:
     batch   os anúncios na publicação, sem o alvo e sem os dias desde a publicação;
     labels  o `id_pet` e o alvo, que chegam 30 dias depois da publicação.
 
+Um lote completo (o modo `full`) avisa o orquestrador de que chegou, pelo
+evento `pet-adoption.batch.arrived`, com o endereço do lote, quando o servidor
+do Prefect está configurado (`PREFECT_API_URL`): o gatilho da implantação roda o
+fluxo de treino com esse lote.
+
 Exemplo:
     uv run scripts/generate_batch.py --seed 7 --first-id 23000 --n 500
 """
 
-__all__ = ["Mode", "generate", "select_columns", "app"]
+__all__ = ["BATCH_ARRIVED", "Mode", "generate", "select_columns", "announce", "app"]
 
 from enum import StrEnum
 from pathlib import Path
@@ -25,8 +30,13 @@ from typing import Annotated
 import numpy as np
 import pandas as pd
 import typer
+from prefect.events import emit_event
+from prefect.settings import PREFECT_API_URL
 
 from pet_adoption.config import get_settings
+
+# o evento que o gatilho da implantação espera (prefect.yaml)
+BATCH_ARRIVED = "pet-adoption.batch.arrived"
 
 _BREEDS = {
     "Cachorro": ["Vira-lata", "Poodle", "Labrador", "Shih Tzu", "Pinscher"],
@@ -261,6 +271,26 @@ def select_columns(listings: pd.DataFrame, mode: Mode) -> pd.DataFrame:
     return listings
 
 
+def announce(source: str) -> bool:
+    """Avisa o orquestrador de que um lote chegou, se ele estiver configurado.
+
+    Args:
+        source: o endereço do lote, local ou na nuvem.
+
+    Returns:
+        Se o evento foi enviado: sem o servidor do Prefect configurado, não há
+        a quem avisar.
+    """
+    if not PREFECT_API_URL.value():
+        return False
+    emit_event(
+        event=BATCH_ARRIVED,
+        resource={"prefect.resource.id": f"pet-adoption.batch.{Path(source).stem}"},
+        payload={"source": source},
+    )
+    return True
+
+
 app = typer.Typer(help=__doc__.splitlines()[0] if __doc__ else None)
 
 
@@ -320,6 +350,9 @@ def main(
         Path(output).parent.mkdir(parents=True, exist_ok=True)
     select_columns(listings, mode).to_csv(output, index=False)
     typer.echo(f"{len(listings)} anúncios gravados em {output}.")
+    # só o lote completo, com o alvo, serve ao treino
+    if mode is Mode.FULL and announce(output):
+        typer.echo(f"Evento {BATCH_ARRIVED} enviado ao Prefect.")
 
 
 if __name__ == "__main__":

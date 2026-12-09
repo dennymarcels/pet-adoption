@@ -23,6 +23,7 @@ uv run pre-commit install
 - `compose.yaml` e `compose.override.yaml`: o ambiente local com o Docker Compose, a base e o arquivo do desenvolvimento.
 - `infra/gcloud/`: o script que cria, uma vez, os recursos de produção no Google Cloud.
 - `infra/prefect/`: os scripts do orquestrador na nuvem: o que o cria, uma vez, e a imagem dos treinos, com o começo de cada um.
+- `prefect.yaml`: a implantação do fluxo de treino no Prefect da nuvem, com a agenda e o gatilho.
 - `scripts/`: o teste de fumaça do deploy e o gerador de lotes, que simula a chegada de anúncios novos.
 - `docs/adr/`: os registros de decisões de arquitetura.
 
@@ -38,6 +39,13 @@ O projeto segue o fluxo de trabalho GitHub Flow:
 6. Se o título lança uma versão, a tag dela dispara o deploy: o canário, com o teste de fumaça e 10% do tráfego, e a produção, com a aprovação do ambiente `production`. Só uma versão lançada vai para a produção, nunca uma branch.
 
 Um defeito em produção segue o mesmo fluxo, sem atalho: primeiro o rollback, à mão, pelo comando do [README](README.md#produção); depois a correção, numa branch `fix/` a partir da `main`, com um teste que reproduz o defeito, que lança uma versão de correção e passa pelo mesmo canário.
+
+O treino de produção, no Prefect da nuvem, segue o mesmo fluxo: cada execução com anúncios novos abre um pull request dos dados, de uma branch `data/<execução>`, com o título `chore(data): anexa os anúncios novos e retreina o modelo` e o resumo da execução (a ingestão, a quarentena e a promoção). Ele só muda os ponteiros do DVC, o `dvc.lock` e o da extração; os dados já estão no remoto. Revise o resumo, examine a quarentena, se ela tiver anúncios, e integre o pull request por squash, com o CI verde. Depois, na sua máquina, traga os dados com a `main`:
+
+```bash
+git switch main && git pull
+uv run dvc pull
+```
 
 A branch `main` é protegida: nenhuma mudança entra nela sem um pull request com a integração contínua verde.
 
