@@ -65,3 +65,15 @@ down:
 # Acompanha os registros dos containers, de todos ou dos serviços indicados
 logs *services:
     docker compose logs --follow {{services}}
+
+# Liga o orquestrador na nuvem: o Cloud SQL, o servidor e o worker do Prefect
+orch-up:
+    bash infra/prefect/orch.sh up
+
+# Desliga o orquestrador na nuvem e o Cloud SQL, que o MLflow da nuvem também usa
+orch-down:
+    bash infra/prefect/orch.sh down
+
+# Mostra se o Cloud SQL, o servidor e o worker do Prefect estão ligados
+orch-status:
+    bash infra/prefect/orch.sh status

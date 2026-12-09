@@ -22,6 +22,7 @@ uv run pre-commit install
 - `docker/`: os Dockerfiles das imagens de container, construídas a partir da raiz do repositório; o `.dockerignore`, na raiz, lista o que pode entrar nelas.
 - `compose.yaml` e `compose.override.yaml`: o ambiente local com o Docker Compose, a base e o arquivo do desenvolvimento.
 - `infra/gcloud/`: o script que cria, uma vez, os recursos de produção no Google Cloud.
+- `infra/prefect/`: os scripts do orquestrador na nuvem: o que o cria, uma vez, o que o liga e desliga, e a imagem dos treinos, com o começo de cada um.
 - `scripts/`: o teste de fumaça do deploy e o gerador de lotes, que simula a chegada de anúncios novos.
 - `docs/adr/`: os registros de decisões de arquitetura.
 
