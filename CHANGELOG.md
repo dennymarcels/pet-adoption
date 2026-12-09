@@ -6,6 +6,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 <!-- versões -->
 
+## [0.23.0](../../compare/v0.22.1...v0.23.0) - 2026-12-09
+
+### Adicionado
+
+- Anexa os lotes novos à extração.
+
 ## [0.22.1](../../compare/v0.22.0...v0.22.1) - 2026-12-08
 
 ### Corrigido
