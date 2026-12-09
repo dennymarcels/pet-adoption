@@ -20,6 +20,9 @@ deployments:
     entrypoint: pipelines/flows.py:train_pipeline
     work_pool:
       name: pet-adoption
+    # na nuvem, os dados vêm do bucket e voltam a ele, com o pull request
+    parameters:
+      publish: true
     # só uma execução de cada vez: 2 treinos ao mesmo tempo disputariam o
     # registro do modelo e a branch dos dados
     concurrency_limit: 1

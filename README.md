@@ -199,6 +199,28 @@ gcloud auth application-default login
 gcloud auth application-default set-quota-project <seu-projeto>
 ```
 
+Com o remoto no bucket, envie a ele, uma vez, os dados e o cache de execuções desta máquina, de onde o primeiro treino da nuvem começa:
+
+```bash
+uv run dvc push --run-cache
+```
+
+A implantação do fluxo, no `prefect.yaml`, diz como e quando o treino roda: num Cloud Run Job, pelo *work pool* `pet-adoption`, toda segunda às 6h de São Paulo e a cada lote que chega, pelo evento `pet-adoption.batch.arrived`. Cada execução traz os dados e o cache do bucket, treina, avalia, testa e promove o modelo, leva os dados de volta ao bucket e, se havia anúncios novos, abre o pull request dos dados (veja o [CONTRIBUTING.md](CONTRIBUTING.md#fluxo-de-trabalho)). Para aplicar a implantação, e de novo a cada mudança no `prefect.yaml`, aponte o cliente do Prefect para o servidor da nuvem, no terminal em que vai rodar os comandos:
+
+```bash
+export PREFECT_API_URL="$(gcloud run services describe pet-adoption-prefect --region=southamerica-east1 --format='value(status.url)')/api"
+export PREFECT_API_AUTH_STRING="$(gcloud secrets versions access latest --secret=prefect-auth-string)"
+uv run just deploy-flow
+```
+
+No mesmo terminal, um lote gravado na zona de chegada da nuvem dispara o treino:
+
+```bash
+uv run scripts/generate_batch.py --seed 7 --first-id 23000 --n 500 --output gs://<seu-projeto>-data/incoming/batch_23000.csv
+```
+
+As decisões estão no [ADR 0022](docs/adr/0022-orchestration-in-production.md).
+
 ## Testes
 
 A suíte fica em `tests/`: testes de unidade em `tests/unit/`, de integração e de ponta a ponta em `tests/integration/`, os testes do modelo treinado em `tests/model/`, o teste de regressão, que compara o pipeline com as saídas do notebook, em `tests/characterization/`, os do Gerador de Anúncios em `tests/ui/`, com a página executada pelo testador do Streamlit e a API de verdade, e os do fluxo de treino em `tests/pipelines/`, com um servidor temporário do Prefect e os comandos substituídos. Rode tudo, com a medição da cobertura, com `uv run just test`; a suíte falha se a cobertura do pacote e da interface ficar abaixo do limite. No dia a dia, `uv run just test-fast` roda só os testes rápidos, sem a cobertura; um hook do pre-commit os roda antes de cada push. Os testes do modelo rodam depois do treino, sobre o candidato do registro e os anúncios preparados, com o servidor do MLflow ligado: `uv run just train`, que roda o pipeline, e, em seguida, `uv run just test-model`, que a receita `promote` também roda.
