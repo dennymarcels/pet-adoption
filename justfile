@@ -38,6 +38,10 @@ test-model:
 train:
     uv run dvc repro
 
+# Roda o fluxo de treino na sua máquina, com um lote ou com a zona de chegada; precisa do Prefect e do MLflow (just up)
+pipeline source="":
+    uv run python -m pipelines.flows {{source}}
+
 # Testa o candidato e, se ele passar, o promove a @champion pela regra de seleção
 promote: test-model
     uv run pet-adoption promote

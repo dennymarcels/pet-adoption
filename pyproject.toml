@@ -51,6 +51,9 @@ dev = [
     "seaborn>=0.13.2",
     "types-pyyaml>=6.0.12.20260906",
 ]
+orch = [
+    "prefect>=3.8.8",
+]
 ui = [
     "httpx2>=2.13.1",
     "jinja2>=3.1.6",
@@ -66,8 +69,9 @@ build-backend = "uv_build"
 [tool.uv]
 required-version = ">=0.12.22,<0.13"
 exclude-newer = "2026-10-14T23:59:59Z"
-# o grupo da interface entra no ambiente de desenvolvimento, com o dev
-default-groups = ["dev", "ui"]
+# o grupo da interface e o do orquestrador entram no ambiente de desenvolvimento,
+# com o dev
+default-groups = ["dev", "ui", "orch"]
 
 # as exceções à data: as versões que corrigem vulnerabilidades apontadas pela
 # varredura da integração contínua, publicadas depois dela
@@ -82,7 +86,7 @@ pyasn1 = "2026-10-27T23:59:59Z"
 streamlit = "2026-10-21T23:59:59Z"
 
 [tool.mypy]
-files = ["src", "tests", "app", "scripts"]
+files = ["src", "tests", "app", "scripts", "pipelines"]
 # onde o mypy deve procurar os módulos: o pacote, em src, os de tests, como o
 # conftest.py, os da interface, em app, e os scripts, como o gerador de lotes
 mypy_path = ["src", "tests", "app", "scripts"]
@@ -133,15 +137,18 @@ fail_under = 97
 
 [tool.pytest.ini_options]
 # executa também os exemplos das docstrings do pacote; mede a cobertura do pacote,
-# a da interface e a dos scripts
-addopts = "--doctest-modules --strict-markers --cov=pet_adoption --cov=app --cov=scripts --cov-report=term-missing"
+# a da interface, a dos scripts e a dos fluxos
+addopts = "--doctest-modules --strict-markers --cov=pet_adoption --cov=app --cov=scripts --cov=pipelines --cov-report=term-missing"
 testpaths = ["tests", "src"]
-# os testes importam os módulos da interface pelo nome, como o Streamlit, e os
-# scripts, como o gerador de lotes
-pythonpath = ["app", "scripts"]
-# os avisos de descontinuação que o próprio MLflow emite, por recursos que ele
-# usa do SQLAlchemy e do Python, e não o projeto
-filterwarnings = ["ignore::DeprecationWarning:mlflow"]
+# os testes importam os módulos da interface pelo nome, como o Streamlit, os
+# scripts, como o gerador de lotes, e os fluxos, a partir da raiz
+pythonpath = ["app", "scripts", "."]
+# os avisos de descontinuação que o próprio MLflow e o servidor do Prefect emitem,
+# por recursos que eles usam do SQLAlchemy e do Python, e não o projeto
+filterwarnings = [
+    "ignore::DeprecationWarning:mlflow",
+    "ignore:Type object <class 'prefect.:DeprecationWarning",
+]
 markers = [
     "integration: testes que juntam várias partes do pipeline",
     "slow: testes lentos, que treinam o modelo",

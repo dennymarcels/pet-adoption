@@ -1,5 +1,6 @@
-# O ambiente local do pet-adoption: o servidor do MLflow, a API e o Gerador de
-# Anúncios, cada um num container, na rede do projeto. Sobe com `just up`.
+# O ambiente local do pet-adoption: o servidor do MLflow, a API, o Gerador de
+# Anúncios e o servidor do Prefect, cada um num container, na rede do projeto.
+# Sobe com `just up`.
 name: pet-adoption
 
 # os registros que o Docker guarda de cada container, com limite: sem ele, o
@@ -96,6 +97,32 @@ services:
         condition: service_healthy
     logging: *logging
 
+  prefect:
+    # a imagem oficial, na versão do uv.lock: prefecthq/prefect:3.8.8-python3.12
+    image: prefecthq/prefect:3.8.8-python3.12@sha256:57e02b3f63d663e02b06d4127362ea48d92d4b361fbd96c8ba8f01e5702755f4
+    profiles: [orch]
+    # o servidor e a interface, na rede do container
+    command: prefect server start --host 0.0.0.0
+    environment:
+      # sem enviar dados de uso, como o MLflow e o DVC
+      PREFECT_SERVER_ANALYTICS_ENABLED: "false"
+    # o banco do servidor, um SQLite, no volume: as execuções sobrevivem à
+    # troca do container
+    volumes:
+      - prefect:/root/.prefect
+    ports:
+      - 127.0.0.1:4200:4200
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:4200/api/health', timeout=2)
+      start_period: 30s
+    logging: *logging
+
 volumes:
   # os arquivos dos registros da API
   logs:
+  # o banco do servidor do Prefect
+  prefect:
