@@ -205,6 +205,9 @@ class Promotion(NamedTuple):
     promoted: bool
     # se o candidato recebe outra entrada: a promoção dispensa a regra
     contract_changed: bool = False
+    # se o candidato é o mesmo experimento do campeão, treinado de novo com os
+    # dados mais recentes: a promoção também dispensa a regra
+    retrained: bool = False
 
 
 def promote(
@@ -219,8 +222,12 @@ def promote(
     diferentes. Sem campeão, o candidato é promovido. Se o candidato recebe
     outra entrada (a assinatura muda), o campeão não serve a quem já envia a
     entrada nova: o candidato é promovido sem a regra, porque os testes do
-    modelo, que rodam antes, já o aprovaram. A decisão fica gravada como uma
-    tag da versão do candidato: `promoted`, `rejected` ou `contract`.
+    modelo, que rodam antes, já o aprovaram. Se o candidato é o mesmo
+    experimento do campeão, a regra daria empate, e o campeão nunca seria
+    trocado: o candidato, a mesma receita treinada com os dados mais recentes,
+    é promovido sem a regra, também depois dos testes do modelo. A decisão fica
+    gravada como uma tag da versão do candidato: `promoted`, `rejected`,
+    `contract` ou `retrained`.
 
     Args:
         settings: o endereço do servidor e o nome do modelo no registro.
@@ -238,7 +245,7 @@ def promote(
     except MlflowException:
         champion = None
 
-    contract_changed = False
+    contract_changed = retrained = False
     if champion is None:
         promoted = True
     elif champion.version == challenger.version:
@@ -251,26 +258,40 @@ def promote(
             champion=champion.version,
         )
     else:
-        challenger_scores = list(
-            evaluate_folds(
-                _experiment_of(challenger, settings.tracking_uri), train_data, selection
+        challenger_experiment = _experiment_of(challenger, settings.tracking_uri)
+        champion_experiment = _experiment_of(champion, settings.tracking_uri)
+        if challenger_experiment.model_dump() == champion_experiment.model_dump():
+            promoted = retrained = True
+            _logger.info(
+                "same_experiment_retrained",
+                challenger=challenger.version,
+                champion=champion.version,
             )
-        )
-        champion_scores = list(
-            evaluate_folds(
-                _experiment_of(champion, settings.tracking_uri), train_data, selection
+        else:
+            challenger_scores = list(
+                evaluate_folds(challenger_experiment, train_data, selection)
             )
-        )
-        promoted = challenger_wins(challenger_scores, champion_scores, selection.metric)
-        _logger.info(
-            "models_compared",
-            metric=selection.metric,
-            challenger=_summary(challenger_scores, selection.metric),
-            champion=_summary(champion_scores, selection.metric),
-        )
+            champion_scores = list(
+                evaluate_folds(champion_experiment, train_data, selection)
+            )
+            promoted = challenger_wins(
+                challenger_scores, champion_scores, selection.metric
+            )
+            _logger.info(
+                "models_compared",
+                metric=selection.metric,
+                challenger=_summary(challenger_scores, selection.metric),
+                champion=_summary(champion_scores, selection.metric),
+            )
 
     decision = (
-        "contract" if contract_changed else "promoted" if promoted else "rejected"
+        "contract"
+        if contract_changed
+        else "retrained"
+        if retrained
+        else "promoted"
+        if promoted
+        else "rejected"
     )
     client.set_model_version_tag(
         settings.model_name, challenger.version, "promotion", decision
@@ -290,6 +311,7 @@ def promote(
         str(champion.version) if champion else None,
         promoted,
         contract_changed,
+        retrained,
     )
 
 
