@@ -258,6 +258,12 @@ def _describe(result: Promotion) -> str:
             f"Versão {result.challenger} promovida a @champion, no lugar da versão "
             f"{result.champion}: o contrato de entrada mudou."
         )
+    if result.retrained:
+        return (
+            f"Versão {result.challenger} promovida a @champion, no lugar da versão "
+            f"{result.champion}: o mesmo experimento, treinado com os dados mais "
+            "recentes."
+        )
     if result.promoted:
         return (
             f"Versão {result.challenger} promovida a @champion, "
