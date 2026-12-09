@@ -1,18 +1,40 @@
 """Testes do gerador de lotes, que simula a chegada de anúncios novos."""
 
 import hashlib
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
+import generate_batch
 import pandas as pd
 import pytest
 import yaml
-from generate_batch import Mode, app, generate, select_columns
+from generate_batch import BATCH_ARRIVED, Mode, announce, app, generate, select_columns
+from prefect.settings import PREFECT_API_URL, temporary_settings
 from typer.testing import CliRunner
 
 from pet_adoption.data.validate import validate_raw
 
 # o ponteiro do DVC da base do projeto, com o hash do arquivo
 BASE_POINTER = Path(__file__).parents[2] / "data" / "raw" / "pets_adoption_br.csv.dvc"
+
+
+@pytest.fixture(autouse=True)
+def without_orchestrator() -> Iterator[None]:
+    """Sem o servidor do Prefect, que o arquivo `.env` pode configurar."""
+    with temporary_settings(updates={PREFECT_API_URL: None}):
+        yield
+
+
+@pytest.fixture
+def events(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[dict[str, Any]]]:
+    """Os eventos que o gerador envia, com o servidor do Prefect configurado."""
+    sent: list[dict[str, Any]] = []
+    monkeypatch.setattr(
+        generate_batch, "emit_event", lambda **event: sent.append(event)
+    )
+    with temporary_settings(updates={PREFECT_API_URL: "http://prefect:4200/api"}):
+        yield sent
 
 
 def test_the_same_seed_generates_the_same_batch() -> None:
@@ -109,3 +131,37 @@ def test_the_command_writes_the_batch_in_the_output(tmp_path: Path) -> None:
 
     assert result.exit_code == 0, result.output
     assert len(pd.read_csv(output)) == 5
+
+
+def test_the_full_batch_announces_its_arrival(
+    events: list[dict[str, Any]], tmp_path: Path
+) -> None:
+    output = str(tmp_path / "batch_23000.csv")
+
+    result = CliRunner().invoke(app, ["--seed", "7", "--n", "5", "--output", output])
+
+    assert result.exit_code == 0, result.output
+    assert f"Evento {BATCH_ARRIVED} enviado ao Prefect." in result.output
+    assert events == [
+        {
+            "event": BATCH_ARRIVED,
+            "resource": {"prefect.resource.id": "pet-adoption.batch.batch_23000"},
+            "payload": {"source": output},
+        }
+    ]
+
+
+def test_a_batch_without_the_target_is_not_announced(
+    events: list[dict[str, Any]], tmp_path: Path
+) -> None:
+    output = str(tmp_path / "batch_23000.csv")
+
+    CliRunner().invoke(
+        app, ["--seed", "7", "--n", "5", "--mode", "batch", "--output", output]
+    )
+
+    assert events == []
+
+
+def test_without_the_orchestrator_nothing_is_announced() -> None:
+    assert not announce("data/incoming/batch_23000.csv")
