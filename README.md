@@ -108,7 +108,7 @@ No container, a página atende na rede dele, pela variável `STREAMLIT_SERVER_AD
 
 ## Ambiente local com o Docker Compose
 
-O servidor do MLflow, a API e o Gerador de Anúncios sobem juntos, cada um num container, pelo [Docker Compose](https://docs.docker.com/compose/), descritos no `compose.yaml`. Copie o `.env.example` para `.env` (seção "Configuração"): a variável `COMPOSE_PROFILES` diz os perfis que sobem, `app` (a API e o Gerador de Anúncios) e `mlops` (o servidor do MLflow). Depois:
+O servidor do MLflow, a API e o Gerador de Anúncios sobem juntos, cada um num container, pelo [Docker Compose](https://docs.docker.com/compose/), descritos no `compose.yaml`. Copie o `.env.example` para `.env` (seção "Configuração"): a variável `COMPOSE_PROFILES` diz os perfis que sobem, `app` (a API e o Gerador de Anúncios), `mlops` (o servidor do MLflow) e `orch` (o servidor do Prefect, seção "Orquestração"). Depois:
 
 ```bash
 uv run just up
@@ -121,6 +121,17 @@ Num registro vazio, como o de um clone novo, a API não sobe sem o `@champion`, 
 O `docker compose ps` mostra os containers e a saúde de cada um; `uv run just logs` acompanha os registros de todos, e `uv run just logs api`, os de um serviço; `uv run just down` para e remove os containers. O Docker guarda os registros de cada container com limite de tamanho (o bloco `x-logging` do `compose.yaml`).
 
 As variáveis de cada container ficam no `compose.yaml`, como os endereços da rede do Compose, e valem sobre o `.env`, que os containers também recebem. O `compose.override.yaml`, lido junto do `compose.yaml`, é o do desenvolvimento: o código desta máquina (`src/` e `app/`) fica montado nos containers, e a API e a página recarregam quando ele muda, sem construir as imagens de novo. Para subir só a base, como em outro ambiente, use `docker compose -f compose.yaml up`. As decisões estão no [ADR 0018](docs/adr/0018-local-environment-with-compose.md).
+
+## Orquestração
+
+O fluxo de treino, em `pipelines/flows.py`, roda o pipeline inteiro pelo [Prefect](https://docs.prefect.io/): a ingestão dos lotes da zona de chegada, o `dvc repro` até o treino, a avaliação, os testes do modelo e a promoção, cada passo numa tarefa que roda o comando do projeto e leva a saída dele aos registros da tarefa. As tarefas que falam com a rede tentam de novo, com esperas que dobram; depois de uma falha, a execução seguinte só roda as etapas que faltam, pelo cache do DVC. Com o servidor do Prefect (o perfil `orch`) e o do MLflow ligados:
+
+```bash
+uv run just pipeline
+uv run just pipeline data/incoming/batch_23000.csv  # só um lote
+```
+
+A interface do Prefect, em http://127.0.0.1:4200, mostra cada execução, com o estado, os registros de cada tarefa e o resumo (a aba *Artifacts*): os anúncios novos, a quarentena e a promoção. O cliente encontra o servidor pela variável `PREFECT_API_URL` do `.env`. Os fluxos ficam fora do pacote, e o Prefect, no grupo de dependências `orch`. As decisões estão no [ADR 0021](docs/adr/0021-pipeline-orchestration.md).
 
 ## Produção
 
@@ -166,7 +177,7 @@ Na nuvem, a API carrega o `@champion` do servidor do MLflow com o usuário `pet-
 
 ## Testes
 
-A suíte fica em `tests/`: testes de unidade em `tests/unit/`, de integração e de ponta a ponta em `tests/integration/`, os testes do modelo treinado em `tests/model/`, o teste de regressão, que compara o pipeline com as saídas do notebook, em `tests/characterization/`, e os do Gerador de Anúncios em `tests/ui/`, com a página executada pelo testador do Streamlit e a API de verdade. Rode tudo, com a medição da cobertura, com `uv run just test`; a suíte falha se a cobertura do pacote e da interface ficar abaixo do limite. No dia a dia, `uv run just test-fast` roda só os testes rápidos, sem a cobertura; um hook do pre-commit os roda antes de cada push. Os testes do modelo rodam depois do treino, sobre o candidato do registro e os anúncios preparados, com o servidor do MLflow ligado: `uv run just train`, que roda o pipeline, e, em seguida, `uv run just test-model`, que a receita `promote` também roda.
+A suíte fica em `tests/`: testes de unidade em `tests/unit/`, de integração e de ponta a ponta em `tests/integration/`, os testes do modelo treinado em `tests/model/`, o teste de regressão, que compara o pipeline com as saídas do notebook, em `tests/characterization/`, os do Gerador de Anúncios em `tests/ui/`, com a página executada pelo testador do Streamlit e a API de verdade, e os do fluxo de treino em `tests/pipelines/`, com um servidor temporário do Prefect e os comandos substituídos. Rode tudo, com a medição da cobertura, com `uv run just test`; a suíte falha se a cobertura do pacote e da interface ficar abaixo do limite. No dia a dia, `uv run just test-fast` roda só os testes rápidos, sem a cobertura; um hook do pre-commit os roda antes de cada push. Os testes do modelo rodam depois do treino, sobre o candidato do registro e os anúncios preparados, com o servidor do MLflow ligado: `uv run just train`, que roda o pipeline, e, em seguida, `uv run just test-model`, que a receita `promote` também roda.
 
 ## Configuração
 
