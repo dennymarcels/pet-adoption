@@ -175,6 +175,31 @@ gcloud run services update-traffic --region=southamerica-east1 --to-revisions=<r
 
 Na nuvem, a API carrega o `@champion` do servidor do MLflow com o usuário `pet-adoption-api`, só de leitura, e a senha dele, que o Cloud Run lê do Secret Manager (as variáveis `MLFLOW_TRACKING_USERNAME` e `MLFLOW_TRACKING_PASSWORD`), e os registros saem em JSON, uma linha por evento, com a gravidade no campo `severity`, que o Cloud Logging lê. Os serviços escalam a zero: a primeira visita depois de um tempo sem uso espera a API e o servidor do MLflow subirem, em até um minuto, e o Gerador de Anúncios espera até 90 segundos (`LISTING_GENERATOR_TIMEOUT`). Os endereços da API e do Gerador de Anúncios aparecem no fim de cada deploy e no console do Cloud Run.
 
+### O orquestrador na nuvem
+
+O treino de produção roda no Prefect da nuvem, criado uma vez, depois do `infra/gcloud/bootstrap.sh`, pelo `infra/prefect/bootstrap.sh`: o bucket dos dados, com o remoto do DVC (`dvc/`) e a zona de chegada dos lotes (`incoming/`); o banco do Prefect, no mesmo Cloud SQL do MLflow; os segredos; as contas de serviço; o usuário `pet-adoption-training` no MLflow, que registra e promove os modelos; a imagem dos treinos; o servidor do Prefect, com usuário e senha; o *work pool* e o *worker*, que cria um Cloud Run Job para cada execução. O fluxo precisa de um token *fine-grained* do GitHub, só deste repositório, com a permissão de escrita no conteúdo e nos pull requests, para clonar o repositório e abrir o pull request dos dados. Da raiz do repositório:
+
+```bash
+PROJECT_ID=<seu-projeto> GITHUB_REPOSITORY=<seu-usuario>/pet-adoption GITHUB_TOKEN=<o-token> bash infra/prefect/bootstrap.sh
+```
+
+O token do GitHub tem validade. Antes do vencimento, crie um novo, com as mesmas permissões, e acrescente-o ao segredo `github-token` como uma versão nova: o Job de cada treino lê a mais recente, e nenhum script muda. Depois, desative a versão anterior do segredo e apague o token antigo no GitHub:
+
+```bash
+read -rs GITHUB_TOKEN && printf '%s' "$GITHUB_TOKEN" | gcloud secrets versions add github-token --data-file=-
+gcloud secrets versions disable <a-versão-anterior> --secret=github-token
+```
+
+O servidor e o *worker* ficam sempre ligados, porque o agendador e os gatilhos rodam neles, e não a cada requisição: são o maior custo da produção.
+
+A interface do Prefect pede o usuário `admin` e a senha do segredo `prefect-auth-string` (`gcloud secrets versions access latest --secret=prefect-auth-string`, a parte depois de `admin:`). Para que o DVC desta máquina use o bucket como remoto, sem mudar o `.dvc/config` versionado, e encontre as credenciais da sua conta:
+
+```bash
+uv run dvc remote add --local --default cloud gs://<seu-projeto>-data/dvc
+gcloud auth application-default login
+gcloud auth application-default set-quota-project <seu-projeto>
+```
+
 ## Testes
 
 A suíte fica em `tests/`: testes de unidade em `tests/unit/`, de integração e de ponta a ponta em `tests/integration/`, os testes do modelo treinado em `tests/model/`, o teste de regressão, que compara o pipeline com as saídas do notebook, em `tests/characterization/`, os do Gerador de Anúncios em `tests/ui/`, com a página executada pelo testador do Streamlit e a API de verdade, e os do fluxo de treino em `tests/pipelines/`, com um servidor temporário do Prefect e os comandos substituídos. Rode tudo, com a medição da cobertura, com `uv run just test`; a suíte falha se a cobertura do pacote e da interface ficar abaixo do limite. No dia a dia, `uv run just test-fast` roda só os testes rápidos, sem a cobertura; um hook do pre-commit os roda antes de cada push. Os testes do modelo rodam depois do treino, sobre o candidato do registro e os anúncios preparados, com o servidor do MLflow ligado: `uv run just train`, que roda o pipeline, e, em seguida, `uv run just test-model`, que a receita `promote` também roda.
