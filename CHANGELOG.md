@@ -6,6 +6,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 <!-- versões -->
 
+## [0.24.0](../../compare/v0.23.0...v0.24.0) - 2026-12-09
+
+### Adicionado
+
+- Promove o retreino do mesmo experimento com os dados novos.
+
 ## [0.23.0](../../compare/v0.22.1...v0.23.0) - 2026-12-09
 
 ### Adicionado
