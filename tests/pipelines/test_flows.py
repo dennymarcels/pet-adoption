@@ -142,7 +142,11 @@ def test_publishing_brings_the_data_and_opens_the_pull_request(
 
     branch = commands[8][3]
     assert branch.startswith("data/")
-    assert commands[0] == ("dvc", "pull", "--run-cache")
+    assert commands[:3] == [
+        ("dvc", "pull"),
+        ("pet-adoption", "ingest"),
+        ("dvc", "repro", "--pull", "train"),
+    ]
     assert commands[6:] == [
         ("dvc", "push", "--run-cache"),
         ("git", "status", "--porcelain", "--untracked-files=no"),

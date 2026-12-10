@@ -6,9 +6,9 @@ comando do pacote. Cada tarefa roda um comando e leva a saída dele aos
 registros da tarefa, na interface do Prefect.
 
 Na nuvem, a implantação (`prefect.yaml`) roda o fluxo com `publish`: os dados
-e o cache de execuções vêm do remoto do DVC no começo e voltam a ele no fim, e
-os ponteiros novos (o `dvc.lock` e o da extração) seguem num pull request, para
-a revisão de uma pessoa.
+vêm do remoto do DVC no começo e voltam a ele no fim, com o cache de execuções,
+e os ponteiros novos (o `dvc.lock` e o da extração) seguem num pull request,
+para a revisão de uma pessoa.
 
 Para rodar na sua máquina, com o servidor do Prefect e o do MLflow ligados:
     uv run just pipeline
@@ -114,13 +114,18 @@ def ingest(source: str | None) -> str:
 
 
 @task(name="train")
-def train() -> str:
+def train(pull: bool = False) -> str:
     """Prepara os dados e treina o modelo, pelo pipeline do DVC, até o treino.
 
     Sem novas tentativas: o treino é determinístico, e uma falha nele é um
     defeito, e não um problema passageiro.
+
+    Args:
+        pull: se o DVC busca no remoto as saídas de uma etapa que já rodou com as
+            mesmas entradas em outra máquina, pelo cache de execuções, em vez de
+            rodá-la de novo.
     """
-    return run_command("dvc", "repro", "train")
+    return run_command("dvc", "repro", *(["--pull"] if pull else []), "train")
 
 
 @task(
@@ -190,12 +195,8 @@ def summarize(ingestion: str, promotion: str) -> str:
     retry_jitter_factor=_RETRY_JITTER,
 )
 def pull_data() -> str:
-    """Traz do remoto do DVC os dados e o cache de execuções.
-
-    Com o cache de execuções, a máquina nova de cada treino pula as etapas que
-    já rodaram com as mesmas entradas, como a sua máquina.
-    """
-    return run_command("dvc", "pull", "--run-cache")
+    """Traz do remoto do DVC os dados da versão do repositório."""
+    return run_command("dvc", "pull")
 
 
 @task(
@@ -205,7 +206,13 @@ def pull_data() -> str:
     retry_jitter_factor=_RETRY_JITTER,
 )
 def push_data() -> str:
-    """Leva ao remoto do DVC os dados novos e o cache de execuções."""
+    """Leva ao remoto do DVC os dados novos e o cache de execuções.
+
+    Com o cache de execuções no remoto, a próxima máquina que rodar uma etapa
+    com as mesmas entradas busca as saídas dela, em vez de rodá-la de novo
+    (`dvc repro --pull`): é o caso dos lotes que voltam antes de o pull request
+    dos dados ser integrado.
+    """
     return run_command("dvc", "push", "--run-cache")
 
 
@@ -270,7 +277,7 @@ def train_pipeline(source: str | None = None, publish: bool = False) -> str:
     if publish:
         pull_data()
     ingestion = ingest(source)
-    train()
+    train(pull=publish)
     evaluate()
     test_model()
     promotion = promote()

@@ -205,7 +205,7 @@ Com o remoto no bucket, envie a ele, uma vez, os dados e o cache de execuções 
 uv run dvc push --run-cache
 ```
 
-A implantação do fluxo, no `prefect.yaml`, diz como e quando o treino roda: num Cloud Run Job, pelo *work pool* `pet-adoption`, toda segunda às 6h de São Paulo e a cada lote que chega, pelo evento `pet-adoption.batch.arrived`. Cada execução traz os dados e o cache do bucket, treina, avalia, testa e promove o modelo, leva os dados de volta ao bucket e, se havia anúncios novos, abre o pull request dos dados (veja o [CONTRIBUTING.md](CONTRIBUTING.md#fluxo-de-trabalho)). Para aplicar a implantação, e de novo a cada mudança no `prefect.yaml`, aponte o cliente do Prefect para o servidor da nuvem, no terminal em que vai rodar os comandos:
+A implantação do fluxo, no `prefect.yaml`, diz como e quando o treino roda: num Cloud Run Job, pelo *work pool* `pet-adoption`, toda segunda às 6h de São Paulo e a cada lote que chega, pelo evento `pet-adoption.batch.arrived`. Cada execução traz os dados do bucket, treina, avalia, testa e promove o modelo (o `dvc repro --pull` busca no bucket as saídas de uma etapa que já rodou com as mesmas entradas, pelo cache de execuções), leva os dados e o cache de volta ao bucket e, se havia anúncios novos, abre o pull request dos dados (veja o [CONTRIBUTING.md](CONTRIBUTING.md#fluxo-de-trabalho)). Para aplicar a implantação, e de novo a cada mudança no `prefect.yaml`, aponte o cliente do Prefect para o servidor da nuvem, no terminal em que vai rodar os comandos:
 
 ```bash
 export PREFECT_API_URL="$(gcloud run services describe pet-adoption-prefect --region=southamerica-east1 --format='value(status.url)')/api"
