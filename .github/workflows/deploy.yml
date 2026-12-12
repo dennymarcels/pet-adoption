@@ -3,8 +3,9 @@
 # revisão nova da API sem tráfego, com uma etiqueta e um endereço próprio, a
 # confere pelo teste de fumaça e lhe dá 10% do tráfego; se o teste falha, a
 # revisão perde a etiqueta e o tráfego fica onde estava. O job Produção espera a
-# aprovação do ambiente production, passa os 100% à revisão nova e implanta o
-# Gerador de Anúncios.
+# aprovação do ambiente production, passa os 100% à revisão nova, implanta o
+# Gerador de Anúncios e implanta o fluxo de treino no Prefect, com a imagem dos
+# treinos da versão.
 name: Deploy
 
 on:
@@ -45,10 +46,11 @@ jobs:
     outputs:
       tag: ${{ steps.tag.outputs.name }}
       ui-digest: ${{ steps.published.outputs.ui || steps.ui.outputs.digest }}
+      pipeline-digest: ${{ steps.published.outputs.pipeline || steps.pipeline.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # a entrada sem chave: a federação de identidade aceita o token do
-      # repositório e dá ao job as permissões do bootstrap.sh
+      # repositório e dá ao job as permissões que o Terraform concede
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           project_id: ${{ vars.GCP_PROJECT_ID }}
@@ -57,20 +59,26 @@ jobs:
       - name: Autentica o Docker no Artifact Registry
         run: gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
       # as etiquetas do registro são imutáveis: as imagens de uma versão são
-      # construídas uma vez só, na tag, e o botão usa as que já existem
+      # construídas uma vez só, na tag, e o botão usa as que já existem. A dos
+      # treinos nasceu depois das primeiras versões: sem ela, o botão mantém a
+      # implantação do fluxo como está
       - name: Procura as imagens da versão
         id: published
         run: |
-          for image in api ui; do
+          for image in api ui pipeline; do
             digest="$(gcloud artifacts docker images describe "$REGISTRY/$image:$VERSION" \
               --format='value(image_summary.digest)' 2>/dev/null || true)"
-            if [[ -z "$digest" && "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            if [[ -z "$digest" && "$image" != pipeline && "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
               echo "::error::A versão $VERSION não tem a imagem $image publicada: o botão só implanta de novo uma versão já lançada."
               exit 1
             fi
             echo "$image=$digest" >> "$GITHUB_OUTPUT"
           done
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # a data do dia, que refaz a camada das correções do Debian, como no CI
+      - name: Data do dia
+        id: date
+        run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
       # as imagens, construídas com o cache da integração contínua e publicadas
       # com a versão; o deploy usa o digest, que não muda
       - name: Publica a imagem da API
@@ -80,6 +88,7 @@ jobs:
         with:
           context: .
           file: docker/api.Dockerfile
+          build-args: APT_DATE=${{ steps.date.outputs.day }}
           tags: ${{ env.REGISTRY }}/api:${{ env.VERSION }}
           push: true
           cache-from: type=gha,scope=api
@@ -90,9 +99,21 @@ jobs:
         with:
           context: .
           file: docker/ui.Dockerfile
+          build-args: APT_DATE=${{ steps.date.outputs.day }}
           tags: ${{ env.REGISTRY }}/ui:${{ env.VERSION }}
           push: true
           cache-from: type=gha,scope=ui
+      - name: Publica a imagem dos treinos
+        id: pipeline
+        if: steps.published.outputs.pipeline == '' && github.event_name == 'push'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/pipeline.Dockerfile
+          build-args: APT_DATE=${{ steps.date.outputs.day }}
+          tags: ${{ env.REGISTRY }}/pipeline:${{ env.VERSION }}
+          push: true
+          cache-from: type=gha,scope=pipeline
       # a etiqueta de tráfego da revisão: a versão, sem os pontos (v0-21-0)
       - name: Nomeia a etiqueta
         id: tag
@@ -163,6 +184,9 @@ jobs:
       contents: read
       id-token: write
     steps:
+      # o repositório, para o fluxo de treino, antes da entrada no Google
+      # Cloud: o checkout limpa a pasta, onde o auth grava a credencial
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           project_id: ${{ vars.GCP_PROJECT_ID }}
@@ -196,3 +220,23 @@ jobs:
             --set-env-vars="LISTING_GENERATOR_API_URL=$API_URL,LISTING_GENERATOR_TIMEOUT=90,LISTING_GENERATOR_LOGGING__FORMAT=json" \
             --startup-probe=httpGet.path=/_stcore/health,periodSeconds=10,timeoutSeconds=5,failureThreshold=6
           echo "### A versão $VERSION está em produção" >> "$GITHUB_STEP_SUMMARY"
+      # a implantação do fluxo de treino, com a agenda, o gatilho e a imagem dos
+      # treinos da versão, pelo digest: o comando do just deploy-flow, só com o
+      # projeto e o Prefect, que ele importa
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        if: needs.canary.outputs.pipeline-digest != ''
+        with:
+          version: "0.12.22"
+      - name: Implanta o fluxo de treino
+        if: needs.canary.outputs.pipeline-digest != ''
+        env:
+          PIPELINE_IMAGE: ${{ env.REGISTRY }}/pipeline@${{ needs.canary.outputs.pipeline-digest }}
+        run: |
+          uv sync --locked --no-default-groups --group orch
+          PREFECT_API_URL="$(gcloud run services describe pet-adoption-prefect \
+            --region="$REGION" --format='value(status.url)')/api"
+          PREFECT_API_AUTH_STRING="$(gcloud secrets versions access latest --secret=prefect-auth-string)"
+          echo "::add-mask::${PREFECT_API_AUTH_STRING#*:}"
+          export PREFECT_API_URL PREFECT_API_AUTH_STRING
+          uv run --no-sync prefect --no-prompt deploy --all
+          echo "O fluxo de treino usa a imagem $PIPELINE_IMAGE." >> "$GITHUB_STEP_SUMMARY"
