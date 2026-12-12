@@ -1,0 +1,47 @@
+# A produção: as APIs, a entrada do GitHub Actions, os registros de imagens e
+# de modelos e os serviços da API e do Gerador de Anúncios
+
+locals {
+  # a imagem oficial do MLflow, na versão do uv.lock, com os pacotes do Cloud
+  # Storage e do PostgreSQL (a variante -full), fixada pelo digest
+  mlflow_image = "mlflow/mlflow:v3.17.2-full@sha256:f922dce73c12026ce7e6b8e3e0740a657db3162910d4368f67dddc86af8b3d10"
+}
+
+module "project" {
+  source     = "../../modules/project"
+  project_id = var.project_id
+}
+
+module "github_federation" {
+  source            = "../../modules/github-federation"
+  project_id        = var.project_id
+  github_repository = var.github_repository
+
+  depends_on = [module.project]
+}
+
+module "image_registry" {
+  source     = "../../modules/image-registry"
+  project_id = var.project_id
+  region     = var.region
+
+  depends_on = [module.project]
+}
+
+module "model_registry" {
+  source       = "../../modules/model-registry"
+  project_id   = var.project_id
+  region       = var.region
+  mlflow_image = "${module.image_registry.ghcr_mirror}/${local.mlflow_image}"
+
+  depends_on = [module.project]
+}
+
+module "application" {
+  source                     = "../../modules/application"
+  project_id                 = var.project_id
+  region                     = var.region
+  image_repository           = module.image_registry.repository_id
+  mlflow_api_password_secret = module.model_registry.api_password_secret
+  deployer                   = module.github_federation.repository_principal
+}

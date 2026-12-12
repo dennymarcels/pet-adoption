@@ -41,6 +41,15 @@ repos:
         language: unsupported
         types: [python]
 
+  # Formatação do código do Terraform, com o terraform fmt instalado na máquina
+  - repo: local
+    hooks:
+      - id: terraform-fmt
+        name: terraform fmt
+        entry: terraform fmt
+        language: unsupported
+        files: \.(tf|tftest\.hcl)$
+
   # Notebooks sem saídas nem metadados de execução
   - repo: https://github.com/kynan/nbstripout
     rev: 0.9.1

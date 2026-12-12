@@ -44,6 +44,12 @@ jobs:
           version: "0.12.22"
       # com as funcionalidades opcionais do pacote, como a API: o mypy as confere
       - run: uv sync --locked --all-extras
+      # o terraform fmt, que um hook roda, na versão do projeto; sem o invólucro
+      # da ação, que só serve para ler a saída de um comando em outro passo
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.16.5"
+          terraform_wrapper: false
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pre-commit
