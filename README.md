@@ -135,7 +135,7 @@ A interface do Prefect, em http://127.0.0.1:4200, mostra cada execução, com o 
 
 ## Produção
 
-A produção fica no [Google Cloud](https://cloud.google.com/), na região `southamerica-east1` (São Paulo), e é declarada no [Terraform](https://developer.hashicorp.com/terraform), em `infra/terraform/`: os módulos, em `modules/`, e a produção, em `environments/production/`. São as APIs do projeto, a entrada do GitHub Actions sem chave (a federação de identidade), o repositório das imagens no Artifact Registry, com um espelho do registro do GitHub de onde vem a imagem do MLflow, uma conta de serviço para cada serviço, o banco do MLflow no Cloud SQL, os segredos, o bucket dos artefatos, o servidor do MLflow no Cloud Run e os serviços da API e do Gerador de Anúncios, públicos, com uma imagem de exemplo até o primeiro deploy. Precisa de um projeto com o faturamento ativo, da CLI `gcloud` autenticada na sua conta, também para o Terraform (`gcloud auth application-default login`), e do Terraform 1.16.5.
+A produção fica no [Google Cloud](https://cloud.google.com/), na região `southamerica-east1` (São Paulo), e é declarada no [Terraform](https://developer.hashicorp.com/terraform), em `infra/terraform/`: os módulos, em `modules/`, e a produção, em `environments/production/`. São as APIs do projeto, a entrada do GitHub Actions sem chave (a federação de identidade), o repositório das imagens no Artifact Registry, com um espelho do registro do GitHub de onde vem a imagem do MLflow, uma conta de serviço para cada serviço, o banco do MLflow no Cloud SQL, os segredos, o bucket dos artefatos, o servidor do MLflow no Cloud Run, o orquestrador (o bucket dos dados, o banco, o servidor e o *worker* do Prefect) e os serviços da API e do Gerador de Anúncios, públicos, com uma imagem de exemplo até o primeiro deploy. Precisa de um projeto com o faturamento ativo, da CLI `gcloud` autenticada na sua conta, também para o Terraform (`gcloud auth application-default login`), e do Terraform 1.16.5.
 
 O estado do Terraform, que liga o código aos recursos da nuvem, fica num bucket do projeto, com o bloqueio: 2 execuções não o alteram ao mesmo tempo. O bucket é criado uma vez, antes de tudo, com o versionamento ligado, para recuperar um estado estragado:
 
@@ -150,10 +150,10 @@ Copie o `infra/terraform/environments/production/terraform.tfvars.example` para 
 uv run just tf-init <seu-projeto>-tfstate   # os provedores e o estado
 uv run just tf-plan                         # o que vai mudar na nuvem
 uv run just tf-apply                        # o plano de novo, com a confirmação
-PROJECT_ID=<seu-projeto> bash infra/configure.sh
+PROJECT_ID=<seu-projeto> GITHUB_REPOSITORY=<seu-usuario>/pet-adoption bash infra/configure.sh
 ```
 
-O primeiro `apply`, num projeto novo, leva uns 15 minutos, a maior parte no Cloud SQL, e termina com os endereços e com os comandos que criam, com a CLI `gh`, as variáveis do repositório que o GitHub Actions usa para implantar (a saída `github_variables`). As senhas são geradas pelo Terraform e gravadas nos segredos sem passar pelo plano nem pelo estado; para trocar uma, suba o número da versão dela no código. O `infra/configure.sh` configura o que fica fora do Terraform, que cuida só da infraestrutura: os usuários do MLflow, com as senhas dos segredos. Ele pode rodar de novo, e roda depois de cada `apply` que troca uma senha. Os testes do código do Terraform rodam sem a nuvem: `uv run just tf-test`. O Cloud SQL fica sempre ligado, porque desligado custa quase o mesmo; os serviços do Cloud Run escalam a zero. As decisões estão no [ADR 0023](docs/adr/0023-infrastructure-as-code.md).
+O primeiro `apply`, num projeto novo, leva uns 15 minutos, a maior parte no Cloud SQL, e termina com os endereços e com os comandos que criam, com a CLI `gh`, as variáveis do repositório que o GitHub Actions usa para implantar (a saída `github_variables`). As senhas são geradas pelo Terraform e gravadas nos segredos sem passar pelo plano nem pelo estado; para trocar uma, suba o número da versão dela no código. O `infra/configure.sh` configura o que fica fora do Terraform, que cuida só da infraestrutura: os usuários do MLflow, com as senhas dos segredos, o token do GitHub e o *work pool* do Prefect (veja "O orquestrador na nuvem", abaixo). Ele pode rodar de novo, e roda depois de cada `apply` que troca uma senha. Os testes do código do Terraform rodam sem a nuvem: `uv run just tf-test`. O Cloud SQL fica sempre ligado, porque desligado custa quase o mesmo; o servidor e o *worker* do Prefect também (veja abaixo); os outros serviços do Cloud Run escalam a zero. As decisões estão no [ADR 0023](docs/adr/0023-infrastructure-as-code.md).
 
 Num projeto em que os recursos já existem, criados à mão ou por um script, os blocos `import` do `imports.tf` os trazem para o estado sem recriá-los: o plano mostra cada recurso que entra e o que muda nele. As senhas criadas fora do Terraform são trocadas no `apply`: as versões novas dos segredos, e o `infra/configure.sh` acerta os usuários do MLflow. Depois do `apply`, os blocos saem, e o plano seguinte não mostra nenhuma mudança.
 
@@ -175,8 +175,8 @@ Num registro vazio, o primeiro `@champion` vem do modelo desta máquina: `uv run
 
 Cada versão lançada vai para a produção por um canário: a tag `vX.Y.Z`, que o Release empurra, dispara o workflow Deploy (`.github/workflows/deploy.yml`), com 2 jobs:
 
-1. **Canário:** publica as imagens da API e do Gerador de Anúncios no Artifact Registry, com a versão, e sobe a revisão nova da API sem tráfego, com a etiqueta da versão (`v0-21-0`, por exemplo) e um endereço só dela. O teste de fumaça (`scripts/smoke_test.sh`) confere a revisão por esse endereço: a API pronta, uma predição e a versão que responde. Se ele falha, a revisão perde a etiqueta, e o tráfego fica onde estava (o rollback automático); se passa, a revisão recebe 10% do tráfego.
-2. **Produção:** espera a aprovação de quem revisa o ambiente `production` (*Settings > Environments*), que aceita as tags de versão e a `main`, de onde roda o botão; aprovado, passa todo o tráfego à revisão nova e implanta o Gerador de Anúncios.
+1. **Canário:** publica as imagens da API, do Gerador de Anúncios e dos treinos no Artifact Registry, com a versão, e sobe a revisão nova da API sem tráfego, com a etiqueta da versão (`v0-21-0`, por exemplo) e um endereço só dela. O teste de fumaça (`scripts/smoke_test.sh`) confere a revisão por esse endereço: a API pronta, uma predição e a versão que responde. Se ele falha, a revisão perde a etiqueta, e o tráfego fica onde estava (o rollback automático); se passa, a revisão recebe 10% do tráfego.
+2. **Produção:** espera a aprovação de quem revisa o ambiente `production` (*Settings > Environments*), que aceita as tags de versão e a `main`, de onde roda o botão; aprovado, passa todo o tráfego à revisão nova, implanta o Gerador de Anúncios e aplica a implantação do fluxo de treino, com a imagem dos treinos da versão.
 
 Um deploy roda de cada vez. Para implantar de novo uma versão já lançada, use o botão *Run workflow* do workflow Deploy, na aba *Actions*, com a tag: as imagens da versão, construídas uma vez só, são reaproveitadas. O workflow entra no Google Cloud sem chave, pela federação de identidade, e lê o projeto das variáveis do repositório que o `apply` mostra no fim: `GCP_PROJECT_ID`, `GCP_REGION` e `GCP_WORKLOAD_IDENTITY_PROVIDER`. O histórico dos deploys fica no ambiente `production`, na página inicial do repositório.
 
@@ -191,10 +191,11 @@ Na nuvem, a API carrega o `@champion` do servidor do MLflow com o usuário `pet-
 
 ### O orquestrador na nuvem
 
-O treino de produção roda no Prefect da nuvem, criado uma vez, depois dos recursos do Terraform, pelo `infra/prefect/bootstrap.sh`: o bucket dos dados, com o remoto do DVC (`dvc/`) e a zona de chegada dos lotes (`incoming/`); o banco do Prefect, no mesmo Cloud SQL do MLflow; os segredos; as contas de serviço; o usuário `pet-adoption-training` no MLflow, que registra e promove os modelos; a imagem dos treinos; o servidor do Prefect, com usuário e senha; o *work pool* e o *worker*, que cria um Cloud Run Job para cada execução. O fluxo precisa de um token *fine-grained* do GitHub, só deste repositório, com a permissão de escrita no conteúdo e nos pull requests, para clonar o repositório e abrir o pull request dos dados. Da raiz do repositório:
+O treino de produção roda no Prefect da nuvem, declarado no Terraform com o resto da produção: o bucket dos dados, com o remoto do DVC (`dvc/`) e a zona de chegada dos lotes (`incoming/`); o banco do Prefect, no mesmo Cloud SQL do MLflow; os segredos; as contas de serviço; o servidor do Prefect, com usuário e senha; e o *worker*, que cria um Cloud Run Job para cada execução. O `infra/configure.sh` cria o usuário `pet-adoption-training` no MLflow, que registra e promove os modelos, e o *work pool*, que diz como cada treino roda. A imagem dos treinos (`docker/pipeline.Dockerfile`) é publicada pelo workflow Deploy a cada versão, que aplica a implantação do fluxo com ela. O fluxo precisa de um token *fine-grained* do GitHub, só deste repositório, com a permissão de escrita no conteúdo e nos pull requests, para clonar o repositório e abrir o pull request dos dados: o Terraform cria o segredo `github-token` vazio, para o token não passar pelo estado, e a primeira execução do `infra/configure.sh` grava o valor, da raiz do repositório:
 
 ```bash
-PROJECT_ID=<seu-projeto> GITHUB_REPOSITORY=<seu-usuario>/pet-adoption GITHUB_TOKEN=<o-token> bash infra/prefect/bootstrap.sh
+read -rs GITHUB_TOKEN && export GITHUB_TOKEN
+PROJECT_ID=<seu-projeto> GITHUB_REPOSITORY=<seu-usuario>/pet-adoption bash infra/configure.sh
 ```
 
 O token do GitHub tem validade. Antes do vencimento, crie um novo, com as mesmas permissões, e acrescente-o ao segredo `github-token` como uma versão nova: o Job de cada treino lê a mais recente, e nenhum script muda. Depois, desative a versão anterior do segredo e apague o token antigo no GitHub:
@@ -220,12 +221,12 @@ Com o remoto no bucket, envie a ele, uma vez, os dados e o cache das etapas dest
 uv run dvc push --run-cache
 ```
 
-A implantação do fluxo, no `prefect.yaml`, diz como e quando o treino roda: num Cloud Run Job, pelo *work pool* `pet-adoption`, toda segunda às 6h de São Paulo e a cada lote que chega, pelo evento `pet-adoption.batch.arrived`. Cada execução traz os dados do bucket, treina, avalia, testa e promove o modelo (o `dvc repro --pull` busca no bucket as saídas de uma etapa que já rodou com as mesmas entradas, pelo cache das etapas), leva os dados e o cache de volta ao bucket e, se havia anúncios novos, abre o pull request dos dados (veja o [CONTRIBUTING.md](CONTRIBUTING.md#fluxo-de-trabalho)). Para aplicar a implantação, e de novo a cada mudança no `prefect.yaml`, aponte o cliente do Prefect para o servidor da nuvem, no terminal em que vai rodar os comandos:
+A implantação do fluxo, no `prefect.yaml`, diz como e quando o treino roda: num Cloud Run Job, pelo *work pool* `pet-adoption`, toda segunda às 6h de São Paulo e a cada lote que chega, pelo evento `pet-adoption.batch.arrived`. Cada execução traz os dados do bucket, treina, avalia, testa e promove o modelo (o `dvc repro --pull` busca no bucket as saídas de uma etapa que já rodou com as mesmas entradas, pelo cache das etapas), leva os dados e o cache de volta ao bucket e, se havia anúncios novos, abre o pull request dos dados (veja o [CONTRIBUTING.md](CONTRIBUTING.md#fluxo-de-trabalho)). O workflow Deploy aplica a implantação a cada versão, com a imagem dos treinos dela. Para usar o Prefect da nuvem desta máquina (a interface, os comandos e o gerador de lotes), aponte o cliente para o servidor, no terminal em que vai rodar os comandos; para aplicar a implantação à mão, informe a imagem dos treinos, com a etiqueta de uma versão publicada:
 
 ```bash
 export PREFECT_API_URL="$(gcloud run services describe pet-adoption-prefect --region=southamerica-east1 --format='value(status.url)')/api"
 export PREFECT_API_AUTH_STRING="$(gcloud secrets versions access latest --secret=prefect-auth-string)"
-uv run just deploy-flow
+uv run just deploy-flow southamerica-east1-docker.pkg.dev/<seu-projeto>/pet-adoption/pipeline:<a-versão>
 ```
 
 No mesmo terminal, um lote gravado na zona de chegada da nuvem dispara o treino:
