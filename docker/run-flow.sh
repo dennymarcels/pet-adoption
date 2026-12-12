@@ -3,7 +3,7 @@
 # cria: clona o repositório, aponta o DVC para o bucket e roda a execução do
 # fluxo dentro do ambiente do projeto, com as dependências do uv.lock.
 #
-# As variáveis vêm do work pool (bootstrap.sh): o repositório
+# As variáveis vêm do work pool (infra/configure.sh): o repositório
 # (GITHUB_REPOSITORY), o token do GitHub (GH_TOKEN, um segredo), o remoto do
 # DVC (DVC_REMOTE_URL) e a execução (PREFECT__FLOW_RUN_ID, do worker).
 
