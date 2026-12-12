@@ -3,6 +3,16 @@ output "mlflow_url" {
   value       = module.model_registry.mlflow_url
 }
 
+output "prefect_url" {
+  description = "O endereço do servidor do Prefect."
+  value       = module.orchestrator.server_url
+}
+
+output "data_bucket" {
+  description = "O bucket dos dados: o remoto do DVC e a zona de chegada dos lotes."
+  value       = module.orchestrator.data_bucket
+}
+
 output "urls" {
   description = "Os endereços da API e do Gerador de Anúncios."
   value       = module.application.urls

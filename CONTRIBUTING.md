@@ -19,11 +19,10 @@ uv run pre-commit install
 - `artifacts/`: o modelo treinado pelo pipeline, com a limpeza dentro, e o experimento que o treinou, fora do Git.
 - `pipelines/`: os fluxos do Prefect, que orquestram o pipeline, fora do pacote: só chamam os comandos do projeto.
 - `tests/`: os testes automatizados.
-- `docker/`: os Dockerfiles das imagens de container, construídas a partir da raiz do repositório; o `.dockerignore`, na raiz, lista o que pode entrar nelas.
+- `docker/`: os Dockerfiles das imagens de container (a API, o Gerador de Anúncios e os treinos, com o começo de cada um, `run-flow.sh`), construídas a partir da raiz do repositório; o `.dockerignore`, na raiz, lista o que pode entrar nelas.
 - `compose.yaml` e `compose.override.yaml`: o ambiente local com o Docker Compose, a base e o arquivo do desenvolvimento.
 - `infra/terraform/`: a infraestrutura de produção no Google Cloud, declarada no Terraform: os módulos, em `modules/`, cada um com os testes de plano, e a produção, em `environments/production/`.
-- `infra/configure.sh`: a configuração da aplicação na nuvem, depois do `apply`: os usuários do MLflow.
-- `infra/prefect/`: os scripts do orquestrador na nuvem: o que o cria, uma vez, e a imagem dos treinos, com o começo de cada um.
+- `infra/configure.sh`: a configuração da aplicação na nuvem, depois do `apply`: os usuários do MLflow, o token do GitHub e o *work pool* do Prefect.
 - `prefect.yaml`: a implantação do fluxo de treino no Prefect da nuvem, com a agenda e o gatilho.
 - `scripts/`: o teste de fumaça do deploy e o gerador de lotes, que simula a chegada de anúncios novos.
 - `docs/adr/`: os registros de decisões de arquitetura.

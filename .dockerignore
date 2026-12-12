@@ -10,5 +10,7 @@
 !uv.lock
 !README.md
 !LICENSE
+# o começo de cada treino, na imagem dos treinos
+!docker/run-flow.sh
 # o bytecode da máquina: a imagem compila o seu
 **/__pycache__/
