@@ -69,3 +69,25 @@ down:
 # Acompanha os registros dos containers, de todos ou dos serviços indicados
 logs *services:
     docker compose logs --follow {{services}}
+
+# Prepara o Terraform de um ambiente: os provedores e o estado, no bucket dado
+tf-init bucket env="production":
+    terraform -chdir=infra/terraform/environments/{{env}} init -backend-config="bucket={{bucket}}"
+
+# Mostra o que o Terraform mudaria na nuvem, num ambiente
+tf-plan env="production":
+    terraform -chdir=infra/terraform/environments/{{env}} plan
+
+# Aplica as mudanças num ambiente, depois de mostrar o plano e pedir a confirmação
+tf-apply env="production":
+    terraform -chdir=infra/terraform/environments/{{env}} apply
+
+# Roda os testes de plano dos módulos do Terraform, sem a nuvem
+tf-test:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for tests in infra/terraform/modules/*/tests; do
+        module="$(dirname "$tests")"
+        terraform -chdir="$module" init -backend=false -input=false > /dev/null
+        terraform -chdir="$module" test
+    done

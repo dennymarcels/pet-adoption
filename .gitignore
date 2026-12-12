@@ -26,3 +26,12 @@ mlartifacts/
 
 # Optuna: o banco dos estudos da busca de hiperparâmetros
 optuna.db
+
+# Terraform: os provedores baixados, o estado (que fica no bucket, mas pode
+# aparecer numa cópia local) e as variáveis de cada pessoa; o exemplo das
+# variáveis e o .terraform.lock.hcl, com as versões dos provedores, são versionados
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
