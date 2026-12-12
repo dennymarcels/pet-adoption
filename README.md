@@ -135,15 +135,29 @@ A interface do Prefect, em http://127.0.0.1:4200, mostra cada execução, com o 
 
 ## Produção
 
-A produção fica no [Google Cloud](https://cloud.google.com/), na região `southamerica-east1` (São Paulo). Os recursos nascem uma vez, num projeto novo, pelo `infra/gcloud/bootstrap.sh`: o repositório das imagens no Artifact Registry, uma conta de serviço para cada serviço, a entrada do GitHub Actions sem chave (a federação de identidade), o banco do MLflow no Cloud SQL, o bucket dos artefatos, o servidor do MLflow no Cloud Run e os serviços da API e do Gerador de Anúncios, públicos, com uma imagem de exemplo até o primeiro deploy. Precisa de um projeto com o faturamento ativo, da CLI `gcloud` autenticada na sua conta e do Docker. Da raiz do repositório:
+A produção fica no [Google Cloud](https://cloud.google.com/), na região `southamerica-east1` (São Paulo), e é declarada no [Terraform](https://developer.hashicorp.com/terraform), em `infra/terraform/`: os módulos, em `modules/`, e a produção, em `environments/production/`. São as APIs do projeto, a entrada do GitHub Actions sem chave (a federação de identidade), o repositório das imagens no Artifact Registry, com um espelho do registro do GitHub de onde vem a imagem do MLflow, uma conta de serviço para cada serviço, o banco do MLflow no Cloud SQL, os segredos, o bucket dos artefatos, o servidor do MLflow no Cloud Run e os serviços da API e do Gerador de Anúncios, públicos, com uma imagem de exemplo até o primeiro deploy. Precisa de um projeto com o faturamento ativo, da CLI `gcloud` autenticada na sua conta, também para o Terraform (`gcloud auth application-default login`), e do Terraform 1.16.5.
+
+O estado do Terraform, que liga o código aos recursos da nuvem, fica num bucket do projeto, com o bloqueio: 2 execuções não o alteram ao mesmo tempo. O bucket é criado uma vez, antes de tudo, com o versionamento ligado, para recuperar um estado estragado:
 
 ```bash
-PROJECT_ID=<seu-projeto> GITHUB_REPOSITORY=<seu-usuario>/pet-adoption bash infra/gcloud/bootstrap.sh
+gcloud storage buckets create gs://<seu-projeto>-tfstate --location=southamerica-east1 --uniform-bucket-level-access --public-access-prevention
+gcloud storage buckets update gs://<seu-projeto>-tfstate --versioning
 ```
 
-O script leva uns 15 minutos, a maior parte no Cloud SQL, e termina com o endereço do servidor do MLflow e os comandos que criam, com a CLI `gh`, as variáveis do repositório que o GitHub Actions usa para implantar. Ele não é idempotente: um recurso que já existe faz o comando falhar, e o script para ali. O Cloud SQL é cobrado mesmo sem uso; os serviços do Cloud Run escalam a zero. As decisões estão no [ADR 0019](docs/adr/0019-cloud-resources-and-model-registry.md).
+Copie o `infra/terraform/environments/production/terraform.tfvars.example` para `terraform.tfvars`, na mesma pasta, fora do Git, com o seu projeto e o seu repositório. Da raiz do repositório:
 
-O servidor do MLflow na nuvem pede usuário e senha, na interface e na API. Abra o endereço dele no navegador e entre com o usuário `admin` e a senha que o script guardou no Secret Manager:
+```bash
+uv run just tf-init <seu-projeto>-tfstate   # os provedores e o estado
+uv run just tf-plan                         # o que vai mudar na nuvem
+uv run just tf-apply                        # o plano de novo, com a confirmação
+PROJECT_ID=<seu-projeto> bash infra/configure.sh
+```
+
+O primeiro `apply`, num projeto novo, leva uns 15 minutos, a maior parte no Cloud SQL, e termina com os endereços e com os comandos que criam, com a CLI `gh`, as variáveis do repositório que o GitHub Actions usa para implantar (a saída `github_variables`). As senhas são geradas pelo Terraform e gravadas nos segredos sem passar pelo plano nem pelo estado; para trocar uma, suba o número da versão dela no código. O `infra/configure.sh` configura o que fica fora do Terraform, que cuida só da infraestrutura: os usuários do MLflow, com as senhas dos segredos. Ele pode rodar de novo, e roda depois de cada `apply` que troca uma senha. Os testes do código do Terraform rodam sem a nuvem: `uv run just tf-test`. O Cloud SQL fica sempre ligado, porque desligado custa quase o mesmo; os serviços do Cloud Run escalam a zero. As decisões estão no [ADR 0023](docs/adr/0023-infrastructure-as-code.md).
+
+Num projeto em que os recursos já existem, criados à mão ou por um script, os blocos `import` do `imports.tf` os trazem para o estado sem recriá-los: o plano mostra cada recurso que entra e o que muda nele. As senhas criadas fora do Terraform são trocadas no `apply`: as versões novas dos segredos, e o `infra/configure.sh` acerta os usuários do MLflow. Depois do `apply`, os blocos saem, e o plano seguinte não mostra nenhuma mudança.
+
+O servidor do MLflow na nuvem pede usuário e senha, na interface e na API. Abra o endereço dele no navegador e entre com o usuário `admin` e a senha que o Terraform gravou no Secret Manager:
 
 ```bash
 gcloud secrets versions access latest --secret=mlflow-admin-password
@@ -164,7 +178,7 @@ Cada versão lançada vai para a produção por um canário: a tag `vX.Y.Z`, que
 1. **Canário:** publica as imagens da API e do Gerador de Anúncios no Artifact Registry, com a versão, e sobe a revisão nova da API sem tráfego, com a etiqueta da versão (`v0-21-0`, por exemplo) e um endereço só dela. O teste de fumaça (`scripts/smoke_test.sh`) confere a revisão por esse endereço: a API pronta, uma predição e a versão que responde. Se ele falha, a revisão perde a etiqueta, e o tráfego fica onde estava (o rollback automático); se passa, a revisão recebe 10% do tráfego.
 2. **Produção:** espera a aprovação de quem revisa o ambiente `production` (*Settings > Environments*), que aceita as tags de versão e a `main`, de onde roda o botão; aprovado, passa todo o tráfego à revisão nova e implanta o Gerador de Anúncios.
 
-Um deploy roda de cada vez. Para implantar de novo uma versão já lançada, use o botão *Run workflow* do workflow Deploy, na aba *Actions*, com a tag: as imagens da versão, construídas uma vez só, são reaproveitadas. O workflow entra no Google Cloud sem chave, pela federação de identidade, e lê o projeto das variáveis do repositório que o `bootstrap.sh` mostra no fim: `GCP_PROJECT_ID`, `GCP_REGION` e `GCP_WORKLOAD_IDENTITY_PROVIDER`. O histórico dos deploys fica no ambiente `production`, na página inicial do repositório.
+Um deploy roda de cada vez. Para implantar de novo uma versão já lançada, use o botão *Run workflow* do workflow Deploy, na aba *Actions*, com a tag: as imagens da versão, construídas uma vez só, são reaproveitadas. O workflow entra no Google Cloud sem chave, pela federação de identidade, e lê o projeto das variáveis do repositório que o `apply` mostra no fim: `GCP_PROJECT_ID`, `GCP_REGION` e `GCP_WORKLOAD_IDENTITY_PROVIDER`. O histórico dos deploys fica no ambiente `production`, na página inicial do repositório.
 
 Diante de um defeito em produção, primeiro o rollback, à mão, devolvendo o tráfego a uma revisão anterior, sem construir nada; depois, a correção, pelo fluxo de sempre (veja o [CONTRIBUTING.md](CONTRIBUTING.md)):
 
@@ -177,7 +191,7 @@ Na nuvem, a API carrega o `@champion` do servidor do MLflow com o usuário `pet-
 
 ### O orquestrador na nuvem
 
-O treino de produção roda no Prefect da nuvem, criado uma vez, depois do `infra/gcloud/bootstrap.sh`, pelo `infra/prefect/bootstrap.sh`: o bucket dos dados, com o remoto do DVC (`dvc/`) e a zona de chegada dos lotes (`incoming/`); o banco do Prefect, no mesmo Cloud SQL do MLflow; os segredos; as contas de serviço; o usuário `pet-adoption-training` no MLflow, que registra e promove os modelos; a imagem dos treinos; o servidor do Prefect, com usuário e senha; o *work pool* e o *worker*, que cria um Cloud Run Job para cada execução. O fluxo precisa de um token *fine-grained* do GitHub, só deste repositório, com a permissão de escrita no conteúdo e nos pull requests, para clonar o repositório e abrir o pull request dos dados. Da raiz do repositório:
+O treino de produção roda no Prefect da nuvem, criado uma vez, depois dos recursos do Terraform, pelo `infra/prefect/bootstrap.sh`: o bucket dos dados, com o remoto do DVC (`dvc/`) e a zona de chegada dos lotes (`incoming/`); o banco do Prefect, no mesmo Cloud SQL do MLflow; os segredos; as contas de serviço; o usuário `pet-adoption-training` no MLflow, que registra e promove os modelos; a imagem dos treinos; o servidor do Prefect, com usuário e senha; o *work pool* e o *worker*, que cria um Cloud Run Job para cada execução. O fluxo precisa de um token *fine-grained* do GitHub, só deste repositório, com a permissão de escrita no conteúdo e nos pull requests, para clonar o repositório e abrir o pull request dos dados. Da raiz do repositório:
 
 ```bash
 PROJECT_ID=<seu-projeto> GITHUB_REPOSITORY=<seu-usuario>/pet-adoption GITHUB_TOKEN=<o-token> bash infra/prefect/bootstrap.sh
