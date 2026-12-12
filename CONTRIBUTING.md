@@ -2,7 +2,7 @@
 
 ## Preparando o ambiente
 
-Siga a seção "Instalação" do [README](README.md) e, em seguida, instale os hooks de pré-commit, que verificam cada commit antes de ele ser criado e rodam os testes rápidos antes de cada push:
+Siga a seção "Instalação" do [README](README.md) e, em seguida, instale os hooks de pré-commit, que verificam cada commit antes de ele ser criado e rodam os testes rápidos antes de cada push. O hook do código do Terraform pede o Terraform 1.16.5 instalado na máquina:
 
 ```bash
 uv run pre-commit install
@@ -21,7 +21,8 @@ uv run pre-commit install
 - `tests/`: os testes automatizados.
 - `docker/`: os Dockerfiles das imagens de container, construídas a partir da raiz do repositório; o `.dockerignore`, na raiz, lista o que pode entrar nelas.
 - `compose.yaml` e `compose.override.yaml`: o ambiente local com o Docker Compose, a base e o arquivo do desenvolvimento.
-- `infra/gcloud/`: o script que cria, uma vez, os recursos de produção no Google Cloud.
+- `infra/terraform/`: a infraestrutura de produção no Google Cloud, declarada no Terraform: os módulos, em `modules/`, cada um com os testes de plano, e a produção, em `environments/production/`.
+- `infra/configure.sh`: a configuração da aplicação na nuvem, depois do `apply`: os usuários do MLflow.
 - `infra/prefect/`: os scripts do orquestrador na nuvem: o que o cria, uma vez, e a imagem dos treinos, com o começo de cada um.
 - `prefect.yaml`: a implantação do fluxo de treino no Prefect da nuvem, com a agenda e o gatilho.
 - `scripts/`: o teste de fumaça do deploy e o gerador de lotes, que simula a chegada de anúncios novos.
@@ -46,6 +47,8 @@ O treino de produção, no Prefect da nuvem, segue o mesmo fluxo: cada execuçã
 git switch main && git pull
 uv run dvc pull
 ```
+
+A infraestrutura, em `infra/terraform/`, também muda por pull request: rode `uv run just tf-plan` e `uv run just tf-test` antes de abrir o pull request, e descreva nele o que o plano mostra.
 
 A branch `main` é protegida: nenhuma mudança entra nela sem um pull request com a integração contínua verde.
 

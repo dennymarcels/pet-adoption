@@ -1,0 +1,4 @@
+# Copie para terraform.tfvars, que fica fora do Git, e troque os valores
+project_id        = "<seu-projeto>"
+region            = "southamerica-east1"
+github_repository = "<seu-usuario>/pet-adoption"

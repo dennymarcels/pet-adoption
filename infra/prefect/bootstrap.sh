@@ -4,14 +4,14 @@
 # serviço, o usuário do treino no MLflow, a imagem dos treinos, o servidor do
 # Prefect, o work pool e o worker, que cria um Cloud Run Job para cada treino.
 #
-# Uso, da raiz do repositório, depois do infra/gcloud/bootstrap.sh, com a CLI
+# Uso, da raiz do repositório, depois dos recursos do Terraform, com a CLI
 # gcloud autenticada na sua conta e o token do GitHub que o fluxo usa para
 # abrir os pull requests:
 #   PROJECT_ID=<seu-projeto> GITHUB_REPOSITORY=<seu-usuario>/pet-adoption \
 #     GITHUB_TOKEN=<o-token> bash infra/prefect/bootstrap.sh
 #
-# Como o infra/gcloud/bootstrap.sh, o script não é idempotente: rode-o uma vez.
-# O Capítulo 5.3 troca os 2 scripts pelo Terraform.
+# O script não é idempotente: rode-o uma vez. O Capítulo 5.3 o troca pelo
+# Terraform.
 
 # para no primeiro erro, numa variável não definida e numa falha no meio de um |
 set -euo pipefail
@@ -27,7 +27,7 @@ REGION="${REGION:-southamerica-east1}"
 export CLOUDSDK_CORE_PROJECT="$PROJECT_ID"
 export CLOUDSDK_BILLING_QUOTA_PROJECT="$PROJECT_ID"
 
-# os recursos do infra/gcloud/bootstrap.sh que o orquestrador usa
+# os recursos do Terraform que o orquestrador usa
 REGISTRY="$REGION-docker.pkg.dev/$PROJECT_ID/pet-adoption"
 SQL_INSTANCE="pet-adoption"
 SQL_CONNECTION="$PROJECT_ID:$REGION:$SQL_INSTANCE"
