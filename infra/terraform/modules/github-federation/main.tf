@@ -9,9 +9,11 @@ locals {
   # workflow do Terraform; o apply, só a dele na main, no ambiente
   # infrastructure, que pede a aprovação; o deploy, só o workflow Deploy, nas
   # tags de versão e no botão, que roda da main; nenhum, o resto (outro
-  # workflow, outra branch). O assertion.sub traz o ambiente do job
+  # workflow, outra branch). O assertion.sub termina com o ambiente do job; o
+  # começo dele muda com o formato do repositório (com ou sem os IDs), e o
+  # repositório já é conferido pela condição do provedor
   access = join(" : ", [
-    "assertion.workflow_ref.startsWith('${local.workflows}/terraform.yml@refs/heads/main') && assertion.sub == 'repo:${var.github_repository}:environment:infrastructure' ? 'apply'",
+    "assertion.workflow_ref.startsWith('${local.workflows}/terraform.yml@refs/heads/main') && assertion.sub.endsWith(':environment:infrastructure') ? 'apply'",
     "assertion.workflow_ref.startsWith('${local.workflows}/terraform.yml@') ? 'plan'",
     "assertion.workflow_ref.startsWith('${local.workflows}/deploy.yml@refs/tags/v') || assertion.workflow_ref.startsWith('${local.workflows}/deploy.yml@refs/heads/main') ? 'deploy'",
     "'none'",
