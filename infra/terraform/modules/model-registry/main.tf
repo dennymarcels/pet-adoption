@@ -34,10 +34,13 @@ resource "google_sql_database_instance" "this" {
       value = "60000"
     }
 
-    # só o endereço privado, na rede do projeto, sem endereço na internet
+    # só o endereço privado, na rede do projeto, sem endereço na internet, e
+    # só conexões cifradas: o MLflow e o Prefect entram pelo conector do Cloud
+    # SQL, que cifra a conexão com TLS e confere o IAM
     ip_configuration {
       ipv4_enabled    = false
       private_network = var.network
+      ssl_mode        = "ENCRYPTED_ONLY"
     }
   }
 }

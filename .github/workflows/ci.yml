@@ -103,6 +103,22 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
 
+  # as configurações da infraestrutura: o código do Terraform e os
+  # Dockerfiles, contra as regras de segurança do Trivy (um bucket público, um
+  # container que roda como root); as exceções ficam no .trivyignore, cada uma
+  # com o motivo e a data para rever
+  infrastructure:
+    name: Configurações da infraestrutura
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.76.2
+          scan-type: config
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+
   images:
     name: Imagem (${{ matrix.image }})
     runs-on: ubuntu-26.04
@@ -157,7 +173,7 @@ jobs:
   ci-result:
     name: Integração contínua
     if: always()
-    needs: [quality, tests, vulnerabilities, images]
+    needs: [quality, tests, vulnerabilities, infrastructure, images]
     runs-on: ubuntu-26.04
     steps:
       - name: Barra se algum job falhou ou foi cancelado
