@@ -6,6 +6,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 <!-- versões -->
 
+## [0.24.1](../../compare/v0.24.0...v0.24.1) - 2026-12-13
+
+### Corrigido
+
+- Reconhece o ambiente do apply nos 2 formatos do assunto do token.
+
 ## [0.24.0](../../compare/v0.23.0...v0.24.0) - 2026-12-09
 
 ### Adicionado
