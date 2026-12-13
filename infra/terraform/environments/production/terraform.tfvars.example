@@ -2,3 +2,5 @@
 project_id        = "<seu-projeto>"
 region            = "southamerica-east1"
 github_repository = "<seu-usuario>/pet-adoption"
+# o projeto do staging, depois de criá-lo (veja o README)
+staging_project_id = "<seu-projeto-do-staging>"

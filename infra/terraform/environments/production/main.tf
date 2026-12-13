@@ -27,6 +27,7 @@ module "image_registry" {
   source     = "../../modules/image-registry"
   project_id = var.project_id
   region     = var.region
+  deployer   = module.github_federation.deployer_principal
 
   depends_on = [module.project]
 }
@@ -69,7 +70,54 @@ module "application" {
   source                     = "../../modules/application"
   project_id                 = var.project_id
   region                     = var.region
-  image_repository           = module.image_registry.repository_id
   mlflow_api_password_secret = module.model_registry.api_password_secret
   deployer                   = module.github_federation.deployer_principal
+}
+
+# a leitura da senha da API ganhou a condição do staging (decisão do módulo)
+moved {
+  from = module.application.google_secret_manager_secret_iam_member.api_password
+  to   = module.application.google_secret_manager_secret_iam_member.api_password[0]
+}
+
+# --- O que o staging lê da produção ---------------------------------------------
+
+# o staging usa as imagens e o modelo da produção: o Cloud Run do staging puxa
+# as imagens deste registro, e a API do staging entra no MLflow daqui com o
+# usuário só de leitura dela. A produção, dona dos recursos, concede as
+# leituras, e a conta do apply do staging não tem papel aqui, além de ler o
+# número do projeto
+data "google_project" "staging" {
+  count      = var.staging_project_id == null ? 0 : 1
+  project_id = var.staging_project_id
+}
+
+resource "google_artifact_registry_repository_iam_member" "staging_images" {
+  count      = var.staging_project_id == null ? 0 : 1
+  project    = var.project_id
+  location   = var.region
+  repository = module.image_registry.repository_id
+  role       = "roles/artifactregistry.reader"
+  member     = "serviceAccount:service-${data.google_project.staging[0].number}@serverless-robot-prod.iam.gserviceaccount.com"
+}
+
+resource "google_secret_manager_secret_iam_member" "staging_api_password" {
+  count     = var.staging_project_id == null ? 0 : 1
+  secret_id = module.model_registry.api_password_secret
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:pet-adoption-api@${var.staging_project_id}.iam.gserviceaccount.com"
+}
+
+resource "google_project_iam_member" "staging_apply_browser" {
+  count   = var.staging_project_id == null ? 0 : 1
+  project = var.project_id
+  role    = "roles/browser"
+  member  = "serviceAccount:${module.github_federation.staging_apply_account}"
+}
+
+# a publicação das imagens passou do módulo da aplicação para o do registro,
+# que o staging não usa: a mesma ligação, sem recriá-la
+moved {
+  from = module.application.google_artifact_registry_repository_iam_member.deployer
+  to   = module.image_registry.google_artifact_registry_repository_iam_member.deployer
 }

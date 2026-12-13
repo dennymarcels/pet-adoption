@@ -47,7 +47,7 @@ git switch main && git pull
 uv run dvc pull
 ```
 
-A infraestrutura, em `infra/terraform/`, também muda por pull request: rode `uv run just tf-test` antes de abrir o pull request; o workflow Terraform comenta nele o resumo do plano, que quem revisa confere, e, depois da integração, aplica o plano com a aprovação do ambiente `infrastructure`. Ninguém aplica a produção da própria máquina, menos no primeiro `apply` de um projeto novo.
+A infraestrutura, em `infra/terraform/`, também muda por pull request: rode `uv run just tf-test` antes de abrir o pull request; o workflow Terraform comenta nele o resumo dos planos do staging e da produção, que quem revisa confere, e, depois da integração, aplica o do staging e, com a aprovação do ambiente `infrastructure`, o da produção. Ninguém aplica um ambiente da própria máquina, menos no primeiro `apply` de um projeto novo.
 
 A branch `main` é protegida: nenhuma mudança entra nela sem um pull request com a integração contínua verde.
 
