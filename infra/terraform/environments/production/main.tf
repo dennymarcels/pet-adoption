@@ -1,5 +1,6 @@
-# A produção: as APIs, a entrada do GitHub Actions, os registros de imagens e
-# de modelos, o orquestrador e os serviços da API e do Gerador de Anúncios
+# A produção: as APIs, a rede privada, a entrada do GitHub Actions, os registros
+# de imagens e de modelos, o orquestrador e os serviços da API e do Gerador de
+# Anúncios
 
 locals {
   # a imagem oficial do MLflow, na versão do uv.lock, com os pacotes do Cloud
@@ -28,13 +29,24 @@ module "image_registry" {
   depends_on = [module.project]
 }
 
+module "network" {
+  source     = "../../modules/network"
+  project_id = var.project_id
+  region     = var.region
+
+  depends_on = [module.project]
+}
+
 module "model_registry" {
   source       = "../../modules/model-registry"
   project_id   = var.project_id
   region       = var.region
   mlflow_image = "${module.image_registry.ghcr_mirror}/${local.mlflow_image}"
+  network      = module.network.network
+  subnetwork   = module.network.subnetwork
 
-  depends_on = [module.project]
+  # o banco só ganha o endereço privado depois do acesso privado aos serviços
+  depends_on = [module.project, module.network]
 }
 
 module "orchestrator" {
@@ -43,6 +55,8 @@ module "orchestrator" {
   region           = var.region
   sql_instance     = module.model_registry.sql_instance
   sql_connection   = module.model_registry.sql_connection
+  network          = module.network.network
+  subnetwork       = module.network.subnetwork
   image_repository = module.image_registry.repository_id
   deployer         = module.github_federation.repository_principal
 

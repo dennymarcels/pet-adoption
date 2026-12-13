@@ -39,3 +39,13 @@ variable "server_password_version" {
   type        = number
   default     = 1
 }
+
+variable "network" {
+  description = "O ID da rede privada, onde fica o banco."
+  type        = string
+}
+
+variable "subnetwork" {
+  description = "O ID da sub-rede por onde o serviço sai para a rede privada."
+  type        = string
+}
