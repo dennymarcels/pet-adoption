@@ -1,0 +1,157 @@
+# Terraform: a infraestrutura muda só por pull request. Em cada pull request que
+# muda o código do Terraform, o job Plano confere a formatação, a validade e os
+# testes do código e mostra o que o pull request muda na nuvem: o resumo num
+# comentário, atualizado a cada push, e o plano inteiro no resumo da execução.
+# Depois da integração na main, o Plano roda de novo, e o job Apply espera a
+# aprovação do ambiente infrastructure e aplica exatamente o plano que o
+# Plano mostrou.
+name: Terraform
+
+on:
+  pull_request:
+    paths:
+      - "infra/terraform/**"
+      - ".github/workflows/terraform.yml"
+  push:
+    branches: [main]
+    paths:
+      - "infra/terraform/**"
+      - ".github/workflows/terraform.yml"
+
+# o token do workflow só lê o repositório
+permissions:
+  contents: read
+
+# um plano por pull request: um push novo cancela o anterior; na main, um
+# apply de cada vez, sem cancelar o que já começou
+concurrency:
+  group: terraform-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # a saída do Terraform sem as dicas para quem digita os comandos
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  # as variáveis do ambiente, no lugar do terraform.tfvars, que fica fora do Git
+  TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+  TF_VAR_region: ${{ vars.GCP_REGION }}
+  TF_VAR_github_repository: ${{ github.repository }}
+  ENVIRONMENT: infra/terraform/environments/production
+
+jobs:
+  plan:
+    name: Plano
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      id-token: write
+      # o comentário com o resumo do plano
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # o Terraform na versão do projeto, sem o invólucro da ação
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.16.5"
+          terraform_wrapper: false
+      # a conta do plano, que só lê, pela federação de identidade: só as
+      # execuções deste workflow a recebem
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_TERRAFORM_PLAN_ACCOUNT }}
+      - name: Confere a formatação
+        run: terraform fmt -check -recursive infra/terraform
+      - name: Inicializa
+        run: terraform -chdir="$ENVIRONMENT" init -backend-config="bucket=${{ vars.GCP_PROJECT_ID }}-tfstate"
+      - name: Valida
+        run: terraform -chdir="$ENVIRONMENT" validate
+      # os testes de plano de cada módulo, como a receita tf-test
+      - name: Testa os módulos
+        run: |
+          for tests in infra/terraform/modules/*/tests; do
+            module="$(dirname "$tests")"
+            terraform -chdir="$module" init -backend=false
+            terraform -chdir="$module" test
+          done
+      # sem o bloqueio do estado: a conta do plano não grava no bucket, e o
+      # apply recusa um plano feito antes de outra mudança no estado
+      - name: Planeja
+        run: |
+          terraform -chdir="$ENVIRONMENT" plan -lock=false -out=tfplan
+          terraform -chdir="$ENVIRONMENT" show -no-color tfplan > plan.txt
+      # o plano inteiro no resumo da execução, até o limite dele; o resumo
+      # numa linha, para o comentário
+      - name: Resume o plano
+        id: summary
+        run: |
+          line="$(grep -E '^(Plan:|No changes\.)' plan.txt || echo 'O plano não tem resumo: veja a execução.')"
+          echo "line=$line" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Plano do Terraform: produção"
+            echo
+            echo "$line"
+            echo
+            echo '<details><summary>O plano inteiro</summary>'
+            echo
+            echo '```'
+            head -c 60000 plan.txt
+            echo '```'
+            echo '</details>'
+          } >> "$GITHUB_STEP_SUMMARY"
+      # um comentário só por pull request, atualizado a cada push; o
+      # repositório é público, e o plano mostra os nomes dos recursos e o ID do
+      # projeto, mas nenhum segredo
+      - name: Comenta o pull request
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINE: ${{ steps.summary.outputs.line }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          printf '### Plano do Terraform: produção\n\n%s\n\nO plano inteiro está no [resumo da execução](%s).\n' \
+            "$LINE" "$RUN_URL" > comment.md
+          gh pr comment "${{ github.event.pull_request.number }}" \
+            --edit-last --create-if-none --body-file comment.md
+      # na main, o plano vai para o job Apply
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push'
+        with:
+          name: tfplan
+          path: ${{ env.ENVIRONMENT }}/tfplan
+          retention-days: 1
+
+  apply:
+    name: Apply
+    needs: plan
+    if: github.event_name == 'push'
+    runs-on: ubuntu-26.04
+    # o ambiente infrastructure pede a aprovação de quem revisa, depois de ler
+    # o plano no resumo do job Plano, e só aceita a main
+    environment: infrastructure
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.16.5"
+          terraform_wrapper: false
+      # a conta do apply, com os papéis de administrador de cada serviço: só
+      # este job, na main e no ambiente infrastructure, a recebe
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_TERRAFORM_APPLY_ACCOUNT }}
+      - name: Inicializa
+        run: terraform -chdir="$ENVIRONMENT" init -backend-config="bucket=${{ vars.GCP_PROJECT_ID }}-tfstate"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tfplan
+          path: ${{ env.ENVIRONMENT }}
+      # exatamente o plano aprovado, com o bloqueio do estado
+      - name: Aplica o plano
+        run: terraform -chdir="$ENVIRONMENT" apply tfplan
