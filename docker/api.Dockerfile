@@ -36,6 +36,10 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # Estágio 2: a imagem final, só com o ambiente e o código, sem o uv.
 FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
+# a data do dia, passada pelo CI e pelo deploy: a camada seguinte é refeita uma
+# vez por dia, e não reaproveitada do cache, para as correções do Debian
+# entrarem no mesmo dia
+ARG APT_DATE
 # as correções de segurança do Debian publicadas depois da imagem base
 RUN apt-get update && apt-get upgrade --yes && rm -rf /var/lib/apt/lists/*
 

@@ -42,9 +42,9 @@ train:
 pipeline source="":
     uv run python -m pipelines.flows {{source}}
 
-# Aplica a implantação do fluxo de treino (prefect.yaml) no Prefect da nuvem, com a agenda e o gatilho
-deploy-flow:
-    uv run prefect --no-prompt deploy --all
+# Aplica a implantação do fluxo de treino (prefect.yaml) no Prefect da nuvem, com a agenda, o gatilho e a imagem dos treinos
+deploy-flow image:
+    PIPELINE_IMAGE={{image}} uv run prefect --no-prompt deploy --all
 
 # Testa o candidato e, se ele passar, o promove a @champion pela regra de seleção
 promote: test-model

@@ -1,10 +1,12 @@
-# A implantação do fluxo de treino no Prefect da nuvem (infra/prefect/), aplicada
-# por `uv run just deploy-flow`: o treino roda num Cloud Run Job, pelo work pool
-# pet-adoption, toda segunda-feira e a cada lote que chega à zona de chegada.
+# A implantação do fluxo de treino no Prefect da nuvem (infra/terraform/),
+# aplicada pelo workflow Deploy a cada versão, ou por `uv run just deploy-flow
+# <imagem>`: o treino roda num Cloud Run Job, pelo work pool pet-adoption, com
+# a imagem dos treinos da versão, toda segunda-feira e a cada lote que chega à
+# zona de chegada.
 name: pet-adoption
 prefect-version: 3.8.8
 
-# nada a construir nem a enviar: a imagem dos treinos vem do bootstrap.sh, e o
+# nada a construir nem a enviar: a imagem dos treinos vem do workflow Deploy, e o
 # código, do clone que o run-flow.sh faz no começo de cada execução
 build: null
 push: null
@@ -20,6 +22,10 @@ deployments:
     entrypoint: pipelines/flows.py:train_pipeline
     work_pool:
       name: pet-adoption
+      # a imagem dos treinos da versão, que o workflow Deploy publica e informa
+      # pela variável de ambiente, como o just deploy-flow
+      job_variables:
+        image: "{{ $PIPELINE_IMAGE }}"
     # na nuvem, os dados vêm do bucket e voltam a ele, com o pull request
     parameters:
       publish: true

@@ -1,5 +1,5 @@
 # A produção: as APIs, a entrada do GitHub Actions, os registros de imagens e
-# de modelos e os serviços da API e do Gerador de Anúncios
+# de modelos, o orquestrador e os serviços da API e do Gerador de Anúncios
 
 locals {
   # a imagem oficial do MLflow, na versão do uv.lock, com os pacotes do Cloud
@@ -33,6 +33,18 @@ module "model_registry" {
   project_id   = var.project_id
   region       = var.region
   mlflow_image = "${module.image_registry.ghcr_mirror}/${local.mlflow_image}"
+
+  depends_on = [module.project]
+}
+
+module "orchestrator" {
+  source           = "../../modules/orchestrator"
+  project_id       = var.project_id
+  region           = var.region
+  sql_instance     = module.model_registry.sql_instance
+  sql_connection   = module.model_registry.sql_connection
+  image_repository = module.image_registry.repository_id
+  deployer         = module.github_federation.repository_principal
 
   depends_on = [module.project]
 }

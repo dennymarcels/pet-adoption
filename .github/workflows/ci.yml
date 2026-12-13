@@ -114,9 +114,16 @@ jobs:
             smoke: python -c "import pet_adoption.serving.api"
           - image: ui
             smoke: python -c "import streamlit"
+          # a dos treinos traz só as ferramentas do começo de cada treino
+          - image: pipeline
+            smoke: sh -c "uv --version && git --version && gh --version"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # a data do dia, que refaz a camada das correções do Debian uma vez por dia
+      - name: Data do dia
+        id: date
+        run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
       # constrói a imagem, sem publicá-la, e a carrega no Docker do runner; as
       # camadas ficam no cache do GitHub Actions, uma entrada por imagem
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -124,6 +131,7 @@ jobs:
           context: .
           file: docker/${{ matrix.image }}.Dockerfile
           tags: pet-adoption-${{ matrix.image }}:ci
+          build-args: APT_DATE=${{ steps.date.outputs.day }}
           load: true
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}

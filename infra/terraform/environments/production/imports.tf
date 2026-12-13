@@ -1,149 +1,90 @@
-# A importação dos recursos que o infra/gcloud/bootstrap.sh do Capítulo 5.1
-# criou: cada bloco liga um endereço do código a um recurso que já existe, e o
-# plan mostra o que entra no estado, sem recriar nada. Depois do apply, os
-# blocos saem no pull request seguinte: o histórico guarda o registro, e o
-# código da main serve a um projeto novo. As versões dos segredos não são
-# importadas: o Terraform grava versões novas, com senhas que ele gera e que
-# não vão para o estado, e o infra/configure.sh acerta os usuários do MLflow
-
-data "google_project" "this" {
-  project_id = var.project_id
-}
+# A importação dos recursos que o infra/prefect/bootstrap.sh do Capítulo 5.2
+# criou: o orquestrador. Os blocos dos recursos do Capítulo 5.1 saíram, depois
+# do apply do pull request anterior; estes saem no próximo. As versões dos
+# segredos não são importadas: o Terraform grava versões novas, com senhas que
+# ele gera e que não vão para o estado, e o infra/configure.sh acerta o usuário
+# do treino no MLflow. O valor do token do GitHub continua o mesmo: ele não
+# passa pelo Terraform
 
 locals {
   p        = var.project_id
   r        = var.region
-  deployer = "principalSet://iam.googleapis.com/projects/${data.google_project.this.number}/locations/global/workloadIdentityPools/github/attribute.repository/${var.github_repository}"
-  services = [
-    "run.googleapis.com", "artifactregistry.googleapis.com", "sqladmin.googleapis.com",
-    "sql-component.googleapis.com", "secretmanager.googleapis.com", "storage.googleapis.com",
-    "iam.googleapis.com", "sts.googleapis.com", "cloudresourcemanager.googleapis.com",
-    "serviceusage.googleapis.com",
-  ]
-  mlflow_secrets = [
-    "mlflow-backend-store-uri", "mlflow-auth-config", "mlflow-admin-password",
-    "mlflow-api-password", "mlflow-flask-secret-key",
-  ]
-  mlflow_account = "serviceAccount:pet-adoption-mlflow@${local.p}.iam.gserviceaccount.com"
-}
-
-# --- As APIs ------------------------------------------------------------------
-
-import {
-  for_each = toset(local.services)
-  to       = module.project.google_project_service.this[each.value]
-  id       = "${local.p}/${each.value}"
-}
-
-# --- A federação de identidade ------------------------------------------------
-
-import {
-  to = module.github_federation.google_iam_workload_identity_pool.github
-  id = "projects/${local.p}/locations/global/workloadIdentityPools/github"
+  account  = "projects/${local.p}/serviceAccounts/pet-adoption-%s@${local.p}.iam.gserviceaccount.com"
+  member   = "serviceAccount:pet-adoption-%s@${local.p}.iam.gserviceaccount.com"
+  accessor = "roles/secretmanager.secretAccessor"
 }
 
 import {
-  to = module.github_federation.google_iam_workload_identity_pool_provider.github
-  id = "projects/${local.p}/locations/global/workloadIdentityPools/github/providers/pet-adoption"
-}
-
-# --- O registro das imagens ---------------------------------------------------
-
-import {
-  to = module.image_registry.google_artifact_registry_repository.images
-  id = "projects/${local.p}/locations/${local.r}/repositories/pet-adoption"
-}
-
-# --- O registro de modelos ----------------------------------------------------
-
-import {
-  to = module.model_registry.google_sql_database_instance.this
-  id = "projects/${local.p}/instances/pet-adoption"
+  to = module.orchestrator.google_storage_bucket.data
+  id = "${local.p}/${local.p}-data"
 }
 
 import {
-  to = module.model_registry.google_sql_database.mlflow
-  id = "projects/${local.p}/instances/pet-adoption/databases/mlflow"
+  to = module.orchestrator.google_sql_database.prefect
+  id = "projects/${local.p}/instances/pet-adoption/databases/prefect"
 }
 
 import {
-  to = module.model_registry.google_sql_database.mlflow_auth
-  id = "projects/${local.p}/instances/pet-adoption/databases/mlflow_auth"
+  to = module.orchestrator.google_sql_user.prefect
+  id = "${local.p}/pet-adoption/prefect"
 }
 
 import {
-  to = module.model_registry.google_sql_user.mlflow
-  id = "${local.p}/pet-adoption/mlflow"
-}
-
-import {
-  for_each = toset(local.mlflow_secrets)
-  to       = module.model_registry.google_secret_manager_secret.this[each.value]
+  for_each = toset(["prefect-database-url", "prefect-auth-string", "mlflow-training-password", "github-token"])
+  to       = module.orchestrator.google_secret_manager_secret.this[each.value]
   id       = "projects/${local.p}/secrets/${each.value}"
 }
 
 import {
-  to = module.model_registry.google_storage_bucket.artifacts
-  id = "${local.p}/${local.p}-mlflow"
+  for_each = toset(["prefect", "worker", "training"])
+  to       = module.orchestrator.google_service_account.this[each.value]
+  id       = format(local.account, each.value)
 }
 
 import {
-  to = module.model_registry.google_service_account.mlflow
-  id = "projects/${local.p}/serviceAccounts/pet-adoption-mlflow@${local.p}.iam.gserviceaccount.com"
+  to = module.orchestrator.google_project_iam_member.server_sql_client
+  id = "${local.p} roles/cloudsql.client ${format(local.member, "prefect")}"
 }
 
 import {
-  to = module.model_registry.google_project_iam_member.mlflow_sql_client
-  id = "${local.p} roles/cloudsql.client ${local.mlflow_account}"
+  for_each = {
+    "server-database-url"        = ["prefect-database-url", "prefect"]
+    "server-auth-string"         = ["prefect-auth-string", "prefect"]
+    "worker-auth-string"         = ["prefect-auth-string", "worker"]
+    "training-auth-string"       = ["prefect-auth-string", "training"]
+    "training-training-password" = ["mlflow-training-password", "training"]
+    "training-github-token"      = ["github-token", "training"]
+  }
+  to = module.orchestrator.google_secret_manager_secret_iam_member.this[each.key]
+  id = "projects/${local.p}/secrets/${each.value[0]} ${local.accessor} ${format(local.member, each.value[1])}"
 }
 
 import {
-  for_each = toset(["mlflow-backend-store-uri", "mlflow-auth-config", "mlflow-admin-password", "mlflow-flask-secret-key"])
-  to       = module.model_registry.google_secret_manager_secret_iam_member.mlflow[each.value]
-  id       = "projects/${local.p}/secrets/${each.value} roles/secretmanager.secretAccessor ${local.mlflow_account}"
+  to = module.orchestrator.google_project_iam_member.worker_run
+  id = "${local.p} roles/run.developer ${format(local.member, "worker")}"
 }
 
 import {
-  to = module.model_registry.google_storage_bucket_iam_member.mlflow
-  id = "b/${local.p}-mlflow roles/storage.objectUser ${local.mlflow_account}"
+  to = module.orchestrator.google_service_account_iam_member.worker_uses_training
+  id = "${format(local.account, "training")} roles/iam.serviceAccountUser ${format(local.member, "worker")}"
 }
 
 import {
-  to = module.model_registry.google_cloud_run_v2_service.mlflow
-  id = "projects/${local.p}/locations/${local.r}/services/pet-adoption-mlflow"
-}
-
-# --- A API e o Gerador de Anúncios --------------------------------------------
-
-import {
-  for_each = toset(["api", "ui"])
-  to       = module.application.google_service_account.this[each.value]
-  id       = "projects/${local.p}/serviceAccounts/pet-adoption-${each.value}@${local.p}.iam.gserviceaccount.com"
+  to = module.orchestrator.google_artifact_registry_repository_iam_member.worker
+  id = "projects/${local.p}/locations/${local.r}/repositories/pet-adoption roles/artifactregistry.reader ${format(local.member, "worker")}"
 }
 
 import {
-  to = module.application.google_secret_manager_secret_iam_member.api_password
-  id = "projects/${local.p}/secrets/mlflow-api-password roles/secretmanager.secretAccessor serviceAccount:pet-adoption-api@${local.p}.iam.gserviceaccount.com"
+  to = module.orchestrator.google_storage_bucket_iam_member.training
+  id = "b/${local.p}-data roles/storage.objectUser ${format(local.member, "training")}"
 }
 
 import {
-  for_each = toset(["api", "ui"])
-  to       = module.application.google_cloud_run_v2_service.this[each.value]
-  id       = "projects/${local.p}/locations/${local.r}/services/pet-adoption-${each.value}"
+  to = module.orchestrator.google_cloud_run_v2_service.server
+  id = "projects/${local.p}/locations/${local.r}/services/pet-adoption-prefect"
 }
 
 import {
-  to = module.application.google_project_iam_member.deployer_run
-  id = "${local.p} roles/run.developer ${local.deployer}"
-}
-
-import {
-  to = module.application.google_artifact_registry_repository_iam_member.deployer
-  id = "projects/${local.p}/locations/${local.r}/repositories/pet-adoption roles/artifactregistry.writer ${local.deployer}"
-}
-
-import {
-  for_each = toset(["api", "ui"])
-  to       = module.application.google_service_account_iam_member.deployer[each.value]
-  id       = "projects/${local.p}/serviceAccounts/pet-adoption-${each.value}@${local.p}.iam.gserviceaccount.com roles/iam.serviceAccountUser ${local.deployer}"
+  to = module.orchestrator.google_cloud_run_v2_service.worker
+  id = "projects/${local.p}/locations/${local.r}/services/pet-adoption-worker"
 }

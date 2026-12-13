@@ -251,18 +251,20 @@ resource "google_cloud_run_v2_service" "mlflow" {
         }
       }
 
+      # os segredos, na versão que o Terraform gravou: uma senha nova sobe uma
+      # revisão nova, que a lê
       dynamic "env" {
         for_each = {
-          MLFLOW_BACKEND_STORE_URI       = "mlflow-backend-store-uri"
-          MLFLOW_AUTH_ADMIN_PASSWORD     = "mlflow-admin-password"
-          MLFLOW_FLASK_SERVER_SECRET_KEY = "mlflow-flask-secret-key"
+          MLFLOW_BACKEND_STORE_URI       = ["mlflow-backend-store-uri", google_secret_manager_secret_version.backend_store_uri.version]
+          MLFLOW_AUTH_ADMIN_PASSWORD     = ["mlflow-admin-password", google_secret_manager_secret_version.admin_password.version]
+          MLFLOW_FLASK_SERVER_SECRET_KEY = ["mlflow-flask-secret-key", google_secret_manager_secret_version.flask_secret_key.version]
         }
         content {
           name = env.key
           value_source {
             secret_key_ref {
-              secret  = google_secret_manager_secret.this[env.value].secret_id
-              version = "latest"
+              secret  = google_secret_manager_secret.this[env.value[0]].secret_id
+              version = env.value[1]
             }
           }
         }
@@ -283,7 +285,7 @@ resource "google_cloud_run_v2_service" "mlflow" {
       secret {
         secret = google_secret_manager_secret.this["mlflow-auth-config"].secret_id
         items {
-          version = "latest"
+          version = google_secret_manager_secret_version.auth_config.version
           path    = "basic_auth.ini"
         }
       }
