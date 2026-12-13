@@ -28,5 +28,14 @@ RUN apt-get update \
 ENV UV_LINK_MODE=copy
 
 COPY docker/run-flow.sh /usr/local/bin/run-flow
+
+# o treino roda com um usuário sem privilégios, como a API e a interface, com
+# a pasta de trabalho, onde o repositório é clonado, e a pasta pessoal (o cache
+# do uv e a configuração do Git) dele
+RUN groupadd --system --gid 999 app \
+    && useradd --system --uid 999 --gid app --create-home app \
+    && mkdir /work \
+    && chown app:app /work
+USER app
 WORKDIR /work
 CMD ["run-flow"]
