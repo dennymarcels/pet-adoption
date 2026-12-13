@@ -41,6 +41,14 @@ run "cada_acesso_tem_a_sua_condicao" {
   assert {
     condition = strcontains(
       google_iam_workload_identity_pool_provider.github.attribute_mapping["attribute.access"],
+      "assertion.workflow_ref.startsWith('usuario/pet-adoption/.github/workflows/terraform.yml@refs/heads/main') && assertion.sub.endsWith(':environment:staging') ? 'apply-staging'",
+    )
+    error_message = "O apply do staging é só do workflow do Terraform, na main, no ambiente staging."
+  }
+
+  assert {
+    condition = strcontains(
+      google_iam_workload_identity_pool_provider.github.attribute_mapping["attribute.access"],
       "assertion.workflow_ref.startsWith('usuario/pet-adoption/.github/workflows/deploy.yml@refs/tags/v') || assertion.workflow_ref.startsWith('usuario/pet-adoption/.github/workflows/deploy.yml@refs/heads/main') ? 'deploy'",
     )
     error_message = "O deploy é só do workflow Deploy, nas tags de versão e no botão, da main."

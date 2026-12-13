@@ -6,14 +6,16 @@
 locals {
   workflows = "${var.github_repository}/.github/workflows"
   # o acesso de cada execução, pelo token: o plano, a qualquer execução do
-  # workflow do Terraform; o apply, só a dele na main, no ambiente
-  # infrastructure, que pede a aprovação; o deploy, só o workflow Deploy, nas
+  # workflow do Terraform; o apply da produção, só a dele na main, no ambiente
+  # infrastructure, que pede a aprovação; o do staging, só a dele na main, no
+  # ambiente staging, sem aprovação; o deploy, só o workflow Deploy, nas
   # tags de versão e no botão, que roda da main; nenhum, o resto (outro
   # workflow, outra branch). O assertion.sub termina com o ambiente do job; o
   # começo dele muda com o formato do repositório (com ou sem os IDs), e o
   # repositório já é conferido pela condição do provedor
   access = join(" : ", [
     "assertion.workflow_ref.startsWith('${local.workflows}/terraform.yml@refs/heads/main') && assertion.sub.endsWith(':environment:infrastructure') ? 'apply'",
+    "assertion.workflow_ref.startsWith('${local.workflows}/terraform.yml@refs/heads/main') && assertion.sub.endsWith(':environment:staging') ? 'apply-staging'",
     "assertion.workflow_ref.startsWith('${local.workflows}/terraform.yml@') ? 'plan'",
     "assertion.workflow_ref.startsWith('${local.workflows}/deploy.yml@refs/tags/v') || assertion.workflow_ref.startsWith('${local.workflows}/deploy.yml@refs/heads/main') ? 'deploy'",
     "'none'",
@@ -46,12 +48,14 @@ resource "google_iam_workload_identity_pool_provider" "github" {
 
 # --- As contas do Terraform -----------------------------------------------------
 
-# o plano e o apply entram como contas de serviço, cada uma com os papéis dela;
-# só as execuções com o acesso certo as usam
+# o plano e o apply de cada ambiente entram como contas de serviço, cada uma com
+# os papéis dela; só as execuções com o acesso certo as usam. Os papéis do
+# apply do staging ficam no ambiente do staging, que o declara
 resource "google_service_account" "terraform" {
   for_each = {
-    plan  = "Plano do Terraform"
-    apply = "Apply do Terraform"
+    plan          = "Plano do Terraform"
+    apply         = "Apply do Terraform: produção"
+    apply-staging = "Apply do Terraform: staging"
   }
 
   project      = var.project_id

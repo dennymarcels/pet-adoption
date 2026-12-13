@@ -20,11 +20,13 @@ output "urls" {
 
 output "github_variables" {
   description = "Os comandos que criam as variáveis do GitHub Actions, com a CLI gh."
-  value = join("\n", [
+  value = join("\n", compact([
     "gh variable set GCP_PROJECT_ID --repo=${var.github_repository} --body=${var.project_id}",
     "gh variable set GCP_REGION --repo=${var.github_repository} --body=${var.region}",
     "gh variable set GCP_WORKLOAD_IDENTITY_PROVIDER --repo=${var.github_repository} --body=${module.github_federation.provider_name}",
     "gh variable set GCP_TERRAFORM_PLAN_ACCOUNT --repo=${var.github_repository} --body=${module.github_federation.plan_account}",
     "gh variable set GCP_TERRAFORM_APPLY_ACCOUNT --repo=${var.github_repository} --body=${module.github_federation.apply_account}",
-  ])
+    "gh variable set GCP_TERRAFORM_STAGING_APPLY_ACCOUNT --repo=${var.github_repository} --body=${module.github_federation.staging_apply_account}",
+    var.staging_project_id == null ? null : "gh variable set GCP_STAGING_PROJECT_ID --repo=${var.github_repository} --body=${var.staging_project_id}",
+  ]))
 }
