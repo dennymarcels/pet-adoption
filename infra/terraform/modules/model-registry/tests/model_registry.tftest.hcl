@@ -50,6 +50,25 @@ run "o_banco_fica_sempre_ligado" {
   }
 }
 
+run "o_banco_e_os_modelos_tem_copias" {
+  command = plan
+
+  assert {
+    condition     = google_sql_database_instance.this.settings[0].backup_configuration[0].enabled
+    error_message = "O Cloud SQL precisa das cópias de segurança diárias."
+  }
+
+  assert {
+    condition     = google_sql_database_instance.this.settings[0].backup_configuration[0].point_in_time_recovery_enabled
+    error_message = "O Cloud SQL precisa da recuperação a um ponto no tempo."
+  }
+
+  assert {
+    condition     = google_storage_bucket.artifacts.versioning[0].enabled
+    error_message = "O bucket dos artefatos guarda as versões antigas dos modelos."
+  }
+}
+
 run "a_conta_do_mlflow_le_so_os_segredos_do_servidor" {
   command = plan
 

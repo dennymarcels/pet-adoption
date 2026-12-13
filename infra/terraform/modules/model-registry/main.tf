@@ -26,6 +26,20 @@ resource "google_sql_database_instance" "this" {
     # como o gcloud cria a instância
     enable_dataplex_integration = true
 
+    # as cópias de segurança do registro de modelos e do estado do Prefect: uma
+    # por dia, guardadas por 7 dias, e a recuperação a qualquer ponto desses 7
+    # dias, pelos registros das transações
+    backup_configuration {
+      enabled                        = true
+      start_time                     = "06:00"
+      point_in_time_recovery_enabled = true
+      transaction_log_retention_days = 7
+
+      backup_retention_settings {
+        retained_backups = 7
+      }
+    }
+
     # uma sessão com uma transação aberta e parada por mais de 1 minuto é
     # encerrada: um cliente que some sem fechar a conexão (uma instância do
     # Cloud Run derrubada) não segura as linhas que travou
@@ -170,6 +184,21 @@ resource "google_storage_bucket" "artifacts" {
   location                    = var.region
   uniform_bucket_level_access = true
   public_access_prevention    = "enforced"
+
+  # um modelo apagado ou sobrescrito fica guardado como uma versão antiga, que
+  # pode ser recuperada por 30 dias, e depois é apagada
+  versioning {
+    enabled = true
+  }
+
+  lifecycle_rule {
+    condition {
+      days_since_noncurrent_time = 30
+    }
+    action {
+      type = "Delete"
+    }
+  }
 }
 
 # --- O servidor do MLflow -----------------------------------------------------
