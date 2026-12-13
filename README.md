@@ -173,10 +173,11 @@ export MLFLOW_TRACKING_PASSWORD="$(gcloud secrets versions access latest --secre
 
 Num registro vazio, o primeiro `@champion` vem do modelo desta máquina: `uv run dvc repro --force --single-item evaluate`, que registra o modelo treinado como `@challenger`, e `uv run just promote`.
 
-Cada versão lançada vai para a produção por um canário: a tag `vX.Y.Z`, que o Release empurra, dispara o workflow Deploy (`.github/workflows/deploy.yml`), com 2 jobs:
+Cada versão lançada vai para a produção por um canário: a tag `vX.Y.Z`, que o Release empurra, dispara o workflow Deploy (`.github/workflows/deploy.yml`), com 3 jobs:
 
 1. **Canário:** publica as imagens da API, do Gerador de Anúncios e dos treinos no Artifact Registry, com a versão, e sobe a revisão nova da API sem tráfego, com a etiqueta da versão (`v0-21-0`, por exemplo) e um endereço só dela. O teste de fumaça (`scripts/smoke_test.sh`) confere a revisão por esse endereço: a API pronta, uma predição e a versão que responde. Se ele falha, a revisão perde a etiqueta, e o tráfego fica onde estava (o rollback automático); se passa, a revisão recebe 10% do tráfego.
 2. **Produção:** espera a aprovação de quem revisa o ambiente `production` (*Settings > Environments*), que aceita as tags de versão e a `main`, de onde roda o botão; aprovado, passa todo o tráfego à revisão nova, implanta o Gerador de Anúncios e aplica a implantação do fluxo de treino, com a imagem dos treinos da versão.
+3. **Retira o canário:** se a produção é recusada, vence (a aprovação espera até 30 dias) ou falha, devolve todo o tráfego à revisão que o tinha antes do deploy, e a revisão nova perde a etiqueta.
 
 Um deploy roda de cada vez. Para implantar de novo uma versão já lançada, use o botão *Run workflow* do workflow Deploy, na aba *Actions*, com a tag: as imagens da versão, construídas uma vez só, são reaproveitadas. O workflow entra no Google Cloud sem chave, pela federação de identidade, e lê o projeto das variáveis do repositório que o `apply` mostra no fim: `GCP_PROJECT_ID`, `GCP_REGION` e `GCP_WORKLOAD_IDENTITY_PROVIDER`. O histórico dos deploys fica no ambiente `production`, na página inicial do repositório.
 

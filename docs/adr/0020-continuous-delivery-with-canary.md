@@ -18,10 +18,11 @@ Cada versão lançada vai para o Cloud Run pelo workflow Deploy (ADR 0019): as i
 
 ## Decisão
 
-**O canário, no próprio workflow Deploy, com 2 jobs.** A tag `vX.Y.Z` continua sendo o gatilho: só uma versão lançada vai para a produção.
+**O canário, no próprio workflow Deploy, com 3 jobs.** A tag `vX.Y.Z` continua sendo o gatilho: só uma versão lançada vai para a produção.
 
 - **Canário:** as imagens de cada versão são construídas uma vez só, na tag, e publicadas com etiquetas imutáveis; um deploy de novo, pelo botão (`workflow_dispatch`), reaproveita as que existem. A revisão nova da API sobe sem tráfego (`--no-traffic`), com a etiqueta da versão (`--tag`), que lhe dá um endereço próprio. O teste de fumaça, em `scripts/smoke_test.sh`, confere a revisão por esse endereço: a API pronta, uma predição com o exemplo do contrato e a versão que responde, que barra a conferência de outra revisão. Se ele falha, a revisão perde a etiqueta e nunca recebe tráfego: o rollback automático. Se passa, ela recebe 10% do tráfego.
 - **Produção:** o job usa o ambiente `production` do GitHub, com revisores obrigatórios, que aceita as tags de versão e a `main`, de onde roda o botão (que só implanta versões com as imagens publicadas): ele espera a aprovação de uma pessoa, que pode acompanhar a revisão nova no Cloud Logging antes de aprovar. Aprovado, todo o tráfego vai para a revisão nova, e o Gerador de Anúncios é implantado, direto: ele não guarda estado nem calcula nada, e um defeito nele se vê na primeira página.
+- **Retira o canário:** se a produção não é aprovada (recusada ou vencida) ou falha, um terceiro job devolve todo o tráfego à revisão que o tinha antes do deploy, guardada pelo Canário, e tira a etiqueta da revisão nova: sem ele, o canário ficaria com os 10% até o deploy seguinte.
 - **O tráfego sempre explícito:** cada mudança de tráfego diz a revisão pela etiqueta. Depois de uma divisão ou de um rollback, o Cloud Run fixa o tráfego, e um deploy que não diz para onde ele vai deixaria a revisão nova sem tráfego, conferida por engano no lugar da anterior.
 - **Um deploy de cada vez** (`concurrency`), sem cancelar o que começou.
 - **O rollback à mão** é devolver o tráfego a uma revisão anterior, por um comando `gcloud` documentado no README, sem construir nada; a correção vem depois, pelo fluxo de sempre, como uma versão de correção que passa pelo mesmo canário.
