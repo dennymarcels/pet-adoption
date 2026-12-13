@@ -10,6 +10,8 @@ variables {
   sql_connection   = "projeto-de-teste:southamerica-east1:pet-adoption-mlflow"
   image_repository = "pet-adoption"
   deployer         = "principalSet://quem-implanta"
+  network          = "projects/projeto-de-teste/global/networks/pet-adoption"
+  subnetwork       = "projects/projeto-de-teste/regions/southamerica-east1/subnetworks/pet-adoption-run"
 }
 
 run "o_servidor_pede_senha_e_o_worker_e_privado" {
