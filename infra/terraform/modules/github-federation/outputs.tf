@@ -3,7 +3,17 @@ output "provider_name" {
   value       = google_iam_workload_identity_pool_provider.github.name
 }
 
-output "repository_principal" {
-  description = "Todas as execuções do GitHub Actions do repositório, como membro do IAM."
-  value       = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${var.github_repository}"
+output "deployer_principal" {
+  description = "As execuções do workflow Deploy nas tags de versão e no botão, como membro do IAM."
+  value       = "${local.principal}/deploy"
+}
+
+output "plan_account" {
+  description = "A conta do plano do Terraform, para a variável GCP_TERRAFORM_PLAN_ACCOUNT do GitHub."
+  value       = google_service_account.terraform["plan"].email
+}
+
+output "apply_account" {
+  description = "A conta do apply do Terraform, para a variável GCP_TERRAFORM_APPLY_ACCOUNT do GitHub."
+  value       = google_service_account.terraform["apply"].email
 }
