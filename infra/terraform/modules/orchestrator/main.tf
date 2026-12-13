@@ -200,6 +200,16 @@ resource "google_cloud_run_v2_service" "server" {
   template {
     service_account = google_service_account.this["prefect"].email
 
+    # a saída para a rede privada, onde fica o banco, direto da instância; o
+    # resto (o Cloud Storage, a internet) continua pelo caminho de sempre
+    vpc_access {
+      egress = "PRIVATE_RANGES_ONLY"
+      network_interfaces {
+        network    = var.network
+        subnetwork = var.subnetwork
+      }
+    }
+
     scaling {
       max_instance_count = 1
     }
