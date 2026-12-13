@@ -82,12 +82,12 @@ tf-plan env="production":
 tf-apply env="production":
     terraform -chdir=infra/terraform/environments/{{env}} apply
 
-# Roda os testes de plano dos módulos do Terraform, sem a nuvem
+# Roda os testes de plano dos módulos e dos ambientes do Terraform, sem a nuvem
 tf-test:
     #!/usr/bin/env bash
     set -euo pipefail
-    for tests in infra/terraform/modules/*/tests; do
-        module="$(dirname "$tests")"
-        terraform -chdir="$module" init -backend=false -input=false > /dev/null
-        terraform -chdir="$module" test
+    for tests in infra/terraform/modules/*/tests infra/terraform/environments/*/tests; do
+        dir="$(dirname "$tests")"
+        terraform -chdir="$dir" init -backend=false -input=false > /dev/null
+        terraform -chdir="$dir" test
     done

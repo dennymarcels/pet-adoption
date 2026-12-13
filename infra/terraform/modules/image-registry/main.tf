@@ -29,6 +29,15 @@ resource "google_artifact_registry_repository" "images" {
   }
 }
 
+# o deploy publica as imagens de cada versão no repositório
+resource "google_artifact_registry_repository_iam_member" "deployer" {
+  project    = var.project_id
+  location   = var.region
+  repository = google_artifact_registry_repository.images.repository_id
+  role       = "roles/artifactregistry.writer"
+  member     = var.deployer
+}
+
 # O Cloud Run só implanta imagens do Google Cloud ou do Docker Hub: um
 # repositório remoto espelha o registro do GitHub (ghcr.io), onde ficam as
 # imagens oficiais do MLflow, e guarda cada imagem baixada
