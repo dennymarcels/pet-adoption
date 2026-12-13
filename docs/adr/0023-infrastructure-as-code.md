@@ -19,7 +19,7 @@ Os recursos de produção no Google Cloud nasceram de scripts `gcloud` (ADRs 001
 
 ## Decisão
 
-**O Terraform 1.16.5, com o provedor `hashicorp/google`,** em `infra/terraform/`: um módulo por parte do sistema (as APIs, a federação de identidade, o registro das imagens, o registro de modelos, o orquestrador e a aplicação), em `modules/`, e um diretório por ambiente, em `environments/`, que chama os módulos com as variáveis dele.
+**O Terraform 1.16.5, com o provedor `hashicorp/google`,** em `infra/terraform/`: um módulo por parte do sistema (as APIs, a rede privada, a federação de identidade, o registro das imagens, o registro de modelos, o orquestrador e a aplicação), em `modules/`, e um diretório por ambiente, em `environments/`, que chama os módulos com as variáveis dele.
 
 - **O estado** fica num bucket do Cloud Storage do projeto, com o bloqueio e o versionamento de objetos, criado uma vez por um comando `gcloud`, antes do Terraform. Os valores de cada pessoa (o projeto, a região, o repositório do GitHub e o bucket do estado) ficam fora dos arquivos versionados: no `terraform.tfvars`, que o Git ignora, e no `init`.
 - **As versões ficam travadas:** a do Terraform no `required_version`, as dos provedores no `required_providers` e no `.terraform.lock.hcl`, com os *hashes* do Linux, do macOS e do Windows.
@@ -27,6 +27,7 @@ Os recursos de produção no Google Cloud nasceram de scripts `gcloud` (ADRs 001
 - **Cada atributo tem um dono só:** o Terraform cria os serviços da API e do Gerador de Anúncios, com a conta, o acesso público e o teto de instâncias, e ignora o que o workflow Deploy muda a cada versão (a imagem, as variáveis, as sondas, a memória, a revisão e o tráfego). O servidor do MLflow e o servidor e o *worker* do Prefect, ligados sempre, são inteiros do Terraform.
 - **O que não é infraestrutura fica fora do Terraform:** os usuários do MLflow, o valor do token do GitHub e o *work pool* do Prefect, criados e acertados pelo `infra/configure.sh`, depois do `apply`; a construção das imagens, a dos treinos inclusive, e a implantação do fluxo de treino, com a imagem dos treinos de cada versão, no GitHub Actions.
 - **A imagem do MLflow** vem do registro do GitHub por um repositório remoto do Artifact Registry, que a guarda, sem cópia à mão.
+- **O banco fica só na rede privada,** sem endereço na internet: o Cloud SQL ganha um endereço da rede do projeto pelo acesso privado aos serviços, e o MLflow e o servidor do Prefect, os únicos que falam com ele, saem do Cloud Run para a rede direto da instância, sem conector. Uma sessão parada no meio de uma transação é encerrada depois de 1 minuto, para que uma instância derrubada não deixe linhas travadas.
 - **A proteção contra exclusão** fica ligada no banco e nos serviços, e o bucket dos artefatos não é apagado com os objetos dentro: destruir um deles pede desligar a proteção antes, num `apply`.
 - **Os recursos que o script criou** entram no estado pelos blocos `import`, aplicados uma vez e retirados no pull request seguinte. As senhas que o script gerou são trocadas na importação, porque importar uma versão de segredo traria o valor dela para o estado.
 - **O código é testado** sem a nuvem, por testes de plano (`terraform test`) com o provedor do Google simulado, nos módulos, e formatado pelo `terraform fmt`, num hook do pre-commit.
