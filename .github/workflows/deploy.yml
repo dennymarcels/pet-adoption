@@ -1,11 +1,14 @@
 # Deploy: a cada versão lançada (a tag vX.Y.Z que o Release empurra), a API vai
-# para o Cloud Run por um canário. O job Canário publica as imagens, sobe a
-# revisão nova da API sem tráfego, com uma etiqueta e um endereço próprio, a
-# confere pelo teste de fumaça e lhe dá 10% do tráfego; se o teste falha, a
+# para o Cloud Run pelo staging e por um canário. O job Homologação publica as
+# imagens e implanta a API e o Gerador de Anúncios no staging, com o teste de
+# fumaça; se ele falha, nada chega à produção. O job Canário sobe a revisão
+# nova da API na produção sem tráfego, com uma etiqueta e um endereço próprio,
+# a confere pelo teste de fumaça e lhe dá 10% do tráfego; se o teste falha, a
 # revisão perde a etiqueta e o tráfego fica onde estava. O job Produção espera a
 # aprovação do ambiente production, passa os 100% à revisão nova, implanta o
 # Gerador de Anúncios e implanta o fluxo de treino no Prefect, com a imagem dos
-# treinos da versão.
+# treinos da versão; se ela não é aprovada, o job Retira o canário devolve o
+# tráfego à revisão anterior.
 name: Deploy
 
 on:
@@ -31,12 +34,13 @@ concurrency:
 env:
   REGION: ${{ vars.GCP_REGION }}
   REGISTRY: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/pet-adoption
+  STAGING_PROJECT: ${{ vars.GCP_STAGING_PROJECT_ID }}
   # a tag que disparou o workflow, ou a escolhida no botão
   VERSION: ${{ inputs.tag || github.ref_name }}
 
 jobs:
-  canary:
-    name: Canário
+  staging:
+    name: Homologação
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -44,10 +48,9 @@ jobs:
       # Cloud por um acesso que vale só para ela
       id-token: write
     outputs:
-      tag: ${{ steps.tag.outputs.name }}
+      api-digest: ${{ steps.published.outputs.api || steps.api.outputs.digest }}
       ui-digest: ${{ steps.published.outputs.ui || steps.ui.outputs.digest }}
       pipeline-digest: ${{ steps.published.outputs.pipeline || steps.pipeline.outputs.digest }}
-      previous: ${{ steps.previous.outputs.revision }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # a entrada sem chave: a federação de identidade aceita o token do
@@ -115,6 +118,74 @@ jobs:
           tags: ${{ env.REGISTRY }}/pipeline:${{ env.VERSION }}
           push: true
           cache-from: type=gha,scope=pipeline
+      # a mesma imagem que vai para a produção, pelo digest, no staging: todo o
+      # tráfego dele, sem canário. A API do staging lê o modelo do registro da
+      # produção, com o usuário só de leitura e a senha do segredo da
+      # produção, pelo número do projeto (que o nome do provedor da federação
+      # traz)
+      - name: Implanta a API no staging
+        env:
+          DIGEST: ${{ steps.published.outputs.api || steps.api.outputs.digest }}
+          PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+        run: |
+          PROJECT_NUMBER="${PROVIDER#projects/}"
+          PROJECT_NUMBER="${PROJECT_NUMBER%%/*}"
+          MLFLOW_URL="$(gcloud run services describe pet-adoption-mlflow \
+            --region="$REGION" --format='value(status.url)')"
+          gcloud run deploy pet-adoption-api \
+            --project="$STAGING_PROJECT" \
+            --image="$REGISTRY/api@$DIGEST" \
+            --region="$REGION" \
+            --service-account="pet-adoption-api@$STAGING_PROJECT.iam.gserviceaccount.com" \
+            --port=8000 \
+            --memory=1Gi \
+            --min-instances=0 \
+            --max-instances=2 \
+            --set-env-vars="PET_ADOPTION_MLFLOW__TRACKING_URI=$MLFLOW_URL,MLFLOW_TRACKING_USERNAME=pet-adoption-api,PET_ADOPTION_LOGGING__FORMAT=json" \
+            --set-secrets="MLFLOW_TRACKING_PASSWORD=projects/$PROJECT_NUMBER/secrets/mlflow-api-password:latest" \
+            --startup-probe=httpGet.path=/health/ready,periodSeconds=10,timeoutSeconds=5,failureThreshold=18 \
+            --liveness-probe=httpGet.path=/health/live,periodSeconds=30,timeoutSeconds=5
+      - name: Teste de fumaça no staging
+        run: |
+          API_URL="$(gcloud run services describe pet-adoption-api \
+            --project="$STAGING_PROJECT" --region="$REGION" --format='value(status.url)')"
+          bash scripts/smoke_test.sh "$API_URL" "${VERSION#v}"
+      - name: Implanta o Gerador de Anúncios no staging
+        env:
+          DIGEST: ${{ steps.published.outputs.ui || steps.ui.outputs.digest }}
+        run: |
+          API_URL="$(gcloud run services describe pet-adoption-api \
+            --project="$STAGING_PROJECT" --region="$REGION" --format='value(status.url)')"
+          gcloud run deploy pet-adoption-ui \
+            --project="$STAGING_PROJECT" \
+            --image="$REGISTRY/ui@$DIGEST" \
+            --region="$REGION" \
+            --service-account="pet-adoption-ui@$STAGING_PROJECT.iam.gserviceaccount.com" \
+            --port=8501 \
+            --memory=1Gi \
+            --min-instances=0 \
+            --max-instances=2 \
+            --set-env-vars="LISTING_GENERATOR_API_URL=$API_URL,LISTING_GENERATOR_TIMEOUT=90,LISTING_GENERATOR_LOGGING__FORMAT=json" \
+            --startup-probe=httpGet.path=/_stcore/health,periodSeconds=10,timeoutSeconds=5,failureThreshold=6
+          echo "### A versão $VERSION passou no staging" >> "$GITHUB_STEP_SUMMARY"
+
+  canary:
+    name: Canário
+    needs: staging
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      tag: ${{ steps.tag.outputs.name }}
+      previous: ${{ steps.previous.outputs.revision }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
       # a etiqueta de tráfego da revisão: a versão, sem os pontos (v0-21-0)
       - name: Nomeia a etiqueta
         id: tag
@@ -134,7 +205,7 @@ jobs:
       # o servidor, que escala a zero, subir
       - name: Implanta a revisão nova da API, sem tráfego
         env:
-          DIGEST: ${{ steps.published.outputs.api || steps.api.outputs.digest }}
+          DIGEST: ${{ needs.staging.outputs.api-digest }}
           TAG: ${{ steps.tag.outputs.name }}
         run: |
           MLFLOW_URL="$(gcloud run services describe pet-adoption-mlflow \
@@ -184,7 +255,7 @@ jobs:
 
   production:
     name: Produção
-    needs: canary
+    needs: [staging, canary]
     runs-on: ubuntu-26.04
     # o ambiente production pede a aprovação de quem revisa e registra cada
     # deploy, com o histórico no GitHub
@@ -214,7 +285,7 @@ jobs:
       # 2 a frio, em até um minuto: a interface espera até 90 segundos
       - name: Implanta o Gerador de Anúncios
         env:
-          DIGEST: ${{ needs.canary.outputs.ui-digest }}
+          DIGEST: ${{ needs.staging.outputs.ui-digest }}
         run: |
           API_URL="$(gcloud run services describe pet-adoption-api \
             --region="$REGION" --format='value(status.url)')"
@@ -233,13 +304,13 @@ jobs:
       # treinos da versão, pelo digest: o comando do just deploy-flow, só com o
       # projeto e o Prefect, que ele importa
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
-        if: needs.canary.outputs.pipeline-digest != ''
+        if: needs.staging.outputs.pipeline-digest != ''
         with:
           version: "0.12.22"
       - name: Implanta o fluxo de treino
-        if: needs.canary.outputs.pipeline-digest != ''
+        if: needs.staging.outputs.pipeline-digest != ''
         env:
-          PIPELINE_IMAGE: ${{ env.REGISTRY }}/pipeline@${{ needs.canary.outputs.pipeline-digest }}
+          PIPELINE_IMAGE: ${{ env.REGISTRY }}/pipeline@${{ needs.staging.outputs.pipeline-digest }}
         run: |
           uv sync --locked --no-default-groups --group orch
           PREFECT_API_URL="$(gcloud run services describe pet-adoption-prefect \
