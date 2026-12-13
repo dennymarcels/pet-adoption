@@ -8,14 +8,12 @@ variable "region" {
   type        = string
 }
 
-variable "image_repository" {
-  description = "O nome do repositório das imagens, onde o deploy publica."
-  type        = string
-}
-
+# no staging, o segredo é o da produção, e a leitura fica na produção, que é a
+# dona dele: o valor fica nulo
 variable "mlflow_api_password_secret" {
-  description = "O segredo da senha da API no MLflow, como projects/<projeto>/secrets/<nome>."
+  description = "O segredo da senha da API no MLflow, como projects/<projeto>/secrets/<nome>, ou nulo."
   type        = string
+  default     = null
 }
 
 variable "deployer" {
