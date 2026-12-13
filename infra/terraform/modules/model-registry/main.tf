@@ -25,6 +25,20 @@ resource "google_sql_database_instance" "this" {
     activation_policy = "ALWAYS"
     # como o gcloud cria a instância
     enable_dataplex_integration = true
+
+    # uma sessão com uma transação aberta e parada por mais de 1 minuto é
+    # encerrada: um cliente que some sem fechar a conexão (uma instância do
+    # Cloud Run derrubada) não segura as linhas que travou
+    database_flags {
+      name  = "idle_in_transaction_session_timeout"
+      value = "60000"
+    }
+
+    # só o endereço privado, na rede do projeto, sem endereço na internet
+    ip_configuration {
+      ipv4_enabled    = false
+      private_network = var.network
+    }
   }
 }
 
@@ -208,6 +222,16 @@ resource "google_cloud_run_v2_service" "mlflow" {
 
   template {
     service_account = google_service_account.mlflow.email
+
+    # a saída para a rede privada, onde fica o banco, direto da instância; o
+    # resto (o Cloud Storage, a internet) continua pelo caminho de sempre
+    vpc_access {
+      egress = "PRIVATE_RANGES_ONLY"
+      network_interfaces {
+        network    = var.network
+        subnetwork = var.subnetwork
+      }
+    }
 
     scaling {
       min_instance_count = 0
