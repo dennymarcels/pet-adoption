@@ -17,6 +17,8 @@ module "github_federation" {
   source            = "../../modules/github-federation"
   project_id        = var.project_id
   github_repository = var.github_repository
+  # o bucket do estado, criado à mão antes do Terraform, pelo nome do README
+  state_bucket = "${var.project_id}-tfstate"
 
   depends_on = [module.project]
 }
@@ -58,7 +60,7 @@ module "orchestrator" {
   network          = module.network.network
   subnetwork       = module.network.subnetwork
   image_repository = module.image_registry.repository_id
-  deployer         = module.github_federation.repository_principal
+  deployer         = module.github_federation.deployer_principal
 
   depends_on = [module.project]
 }
@@ -69,5 +71,5 @@ module "application" {
   region                     = var.region
   image_repository           = module.image_registry.repository_id
   mlflow_api_password_secret = module.model_registry.api_password_secret
-  deployer                   = module.github_federation.repository_principal
+  deployer                   = module.github_federation.deployer_principal
 }
