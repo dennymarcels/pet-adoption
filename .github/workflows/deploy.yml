@@ -47,6 +47,7 @@ jobs:
       tag: ${{ steps.tag.outputs.name }}
       ui-digest: ${{ steps.published.outputs.ui || steps.ui.outputs.digest }}
       pipeline-digest: ${{ steps.published.outputs.pipeline || steps.pipeline.outputs.digest }}
+      previous: ${{ steps.previous.outputs.revision }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # a entrada sem chave: a federação de identidade aceita o token do
@@ -118,6 +119,14 @@ jobs:
       - name: Nomeia a etiqueta
         id: tag
         run: echo "name=${VERSION//./-}" >> "$GITHUB_OUTPUT"
+      # a revisão que tem o tráfego antes do deploy, para onde ele volta se a
+      # produção não for aprovada
+      - name: Guarda a revisão atual
+        id: previous
+        run: |
+          revision="$(gcloud run services describe pet-adoption-api --region="$REGION" \
+            --format=json | jq --raw-output '.status.traffic | max_by(.percent // 0) | .revisionName')"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
       # a revisão nova, sem tráfego, com a etiqueta: ela ganha um endereço
       # próprio, e quem usa a aplicação continua na revisão anterior; a API
       # carrega o @champion do servidor do MLflow com o usuário dela, só de
@@ -240,3 +249,31 @@ jobs:
           export PREFECT_API_URL PREFECT_API_AUTH_STRING
           uv run --no-sync prefect --no-prompt deploy --all
           echo "O fluxo de treino usa a imagem $PIPELINE_IMAGE." >> "$GITHUB_STEP_SUMMARY"
+
+  # a produção recusada, vencida (a aprovação espera até 30 dias) ou com erro:
+  # o tráfego todo volta à revisão de antes do deploy, e a revisão nova perde a
+  # etiqueta, como na revisão reprovada no teste de fumaça
+  rollback:
+    name: Retira o canário
+    needs: [canary, production]
+    if: always() && needs.canary.result == 'success' && needs.production.result != 'success'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Devolve o tráfego à revisão anterior
+        env:
+          PREVIOUS: ${{ needs.canary.outputs.previous }}
+          TAG: ${{ needs.canary.outputs.tag }}
+        run: |
+          gcloud run services update-traffic pet-adoption-api \
+            --region="$REGION" --to-revisions="$PREVIOUS=100"
+          gcloud run services update-traffic pet-adoption-api \
+            --region="$REGION" --remove-tags="$TAG"
+          echo "### A versão $VERSION não foi aprovada: o tráfego voltou à revisão $PREVIOUS" >> "$GITHUB_STEP_SUMMARY"
