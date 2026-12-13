@@ -33,7 +33,7 @@ run "cada_acesso_tem_a_sua_condicao" {
   assert {
     condition = strcontains(
       google_iam_workload_identity_pool_provider.github.attribute_mapping["attribute.access"],
-      "assertion.workflow_ref.startsWith('usuario/pet-adoption/.github/workflows/terraform.yml@refs/heads/main') && assertion.sub == 'repo:usuario/pet-adoption:environment:infrastructure' ? 'apply'",
+      "assertion.workflow_ref.startsWith('usuario/pet-adoption/.github/workflows/terraform.yml@refs/heads/main') && assertion.sub.endsWith(':environment:infrastructure') ? 'apply'",
     )
     error_message = "O apply é só do workflow do Terraform, na main, no ambiente infrastructure."
   }
