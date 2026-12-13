@@ -14,6 +14,11 @@ output "plan_account" {
 }
 
 output "apply_account" {
-  description = "A conta do apply do Terraform, para a variável GCP_TERRAFORM_APPLY_ACCOUNT do GitHub."
+  description = "A conta do apply do Terraform na produção, para a variável GCP_TERRAFORM_APPLY_ACCOUNT do GitHub."
   value       = google_service_account.terraform["apply"].email
+}
+
+output "staging_apply_account" {
+  description = "A conta do apply do Terraform no staging, para a variável GCP_TERRAFORM_STAGING_APPLY_ACCOUNT do GitHub."
+  value       = google_service_account.terraform["apply-staging"].email
 }

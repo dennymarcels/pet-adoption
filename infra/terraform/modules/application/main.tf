@@ -17,6 +17,8 @@ resource "google_service_account" "this" {
 
 # a conta da API lê só a senha dela no MLflow
 resource "google_secret_manager_secret_iam_member" "api_password" {
+  count = var.mlflow_api_password_secret == null ? 0 : 1
+
   secret_id = var.mlflow_api_password_secret
   role      = "roles/secretmanager.secretAccessor"
   member    = google_service_account.this["api"].member
@@ -62,20 +64,12 @@ resource "google_cloud_run_v2_service" "this" {
 }
 
 # o que o GitHub Actions pode fazer: implantar revisões e mover o tráfego no
-# Cloud Run, publicar imagens no repositório e implantar com as contas da API e
-# da interface
+# Cloud Run e implantar com as contas da API e da interface; a publicação das
+# imagens fica no módulo do registro, que o staging não tem
 resource "google_project_iam_member" "deployer_run" {
   project = var.project_id
   role    = "roles/run.developer"
   member  = var.deployer
-}
-
-resource "google_artifact_registry_repository_iam_member" "deployer" {
-  project    = var.project_id
-  location   = var.region
-  repository = var.image_repository
-  role       = "roles/artifactregistry.writer"
-  member     = var.deployer
 }
 
 resource "google_service_account_iam_member" "deployer" {
