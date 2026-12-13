@@ -9,6 +9,8 @@ variables {
   project_id   = "projeto-de-teste"
   region       = "southamerica-east1"
   mlflow_image = "imagem-de-teste"
+  network      = "projects/projeto-de-teste/global/networks/pet-adoption"
+  subnetwork   = "projects/projeto-de-teste/regions/southamerica-east1/subnetworks/pet-adoption-run"
 }
 
 run "o_mlflow_e_aberto_com_a_autenticacao_dele" {
@@ -54,5 +56,19 @@ run "a_conta_do_mlflow_le_so_os_segredos_do_servidor" {
   assert {
     condition     = !contains(keys(google_secret_manager_secret_iam_member.mlflow), "mlflow-api-password")
     error_message = "A conta do MLflow não lê a senha da API."
+  }
+}
+
+run "o_banco_fica_so_na_rede_privada" {
+  command = plan
+
+  assert {
+    condition     = google_sql_database_instance.this.settings[0].ip_configuration[0].ipv4_enabled == false
+    error_message = "O banco não tem endereço na internet."
+  }
+
+  assert {
+    condition     = google_cloud_run_v2_service.mlflow.template[0].vpc_access[0].egress == "PRIVATE_RANGES_ONLY"
+    error_message = "O MLflow chega ao banco pela rede privada."
   }
 }
