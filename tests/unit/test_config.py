@@ -99,6 +99,24 @@ def test_settings_are_read_without_the_data_file(
     assert get_settings().paths.data == tmp_path / "missing.csv"
 
 
+def test_metrics_receiver_is_absent_by_default() -> None:
+    assert get_settings().telemetry.endpoint is None
+
+
+def test_metrics_receiver_comes_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    endpoint = "http://prometheus:9090/api/v1/otlp/v1/metrics"
+    monkeypatch.setenv("PET_ADOPTION_TELEMETRY__ENDPOINT", endpoint)
+    assert str(get_settings().telemetry.endpoint) == endpoint
+
+
+def test_invalid_metrics_receiver_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PET_ADOPTION_TELEMETRY__ENDPOINT", "prometheus:9090")
+    with pytest.raises(ValueError, match="telemetry.endpoint"):
+        get_settings()
+
+
 def test_invalid_value_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PET_ADOPTION_LOGGING__FORMAT", "xml")
     with pytest.raises(ValueError, match="logging.format"):

@@ -133,6 +133,10 @@ jobs:
           # a dos treinos traz só as ferramentas do começo de cada treino
           - image: pipeline
             smoke: sh -c "uv --version && git --version && gh --version"
+          # a do Prometheus confere a configuração do projeto, pelo promtool
+          - image: prometheus
+            entrypoint: promtool
+            smoke: check config /etc/prometheus/prometheus.yml
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -155,7 +159,10 @@ jobs:
           # semana entram na imagem, e no cache, para os próximos pull requests
           no-cache: ${{ github.event_name == 'schedule' }}
       - name: Teste de fumaça
-        run: docker run --rm pet-adoption-${{ matrix.image }}:ci ${{ matrix.smoke }}
+        run: >-
+          docker run --rm
+          ${{ matrix.entrypoint && format('--entrypoint={0}', matrix.entrypoint) || '' }}
+          pet-adoption-${{ matrix.image }}:ci ${{ matrix.smoke }}
       # o sistema da imagem base e os pacotes instalados, com as regras da
       # varredura das dependências
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0

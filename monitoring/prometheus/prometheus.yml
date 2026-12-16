@@ -1,0 +1,9 @@
+# A configuração do Prometheus do pet-adoption. Ele não lê nenhum endereço: a
+# API envia as métricas ao receptor OTLP, ligado na imagem
+# (docker/prometheus.Dockerfile). O service.name e o service.instance.id do
+# recurso de quem envia viram os rótulos job e instance de cada série.
+otlp:
+  # os outros atributos do recurso que viram rótulos de cada série: a versão do
+  # pacote, que separa o canário da versão estável
+  promote_resource_attributes:
+    - service.version

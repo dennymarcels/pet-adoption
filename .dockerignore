@@ -12,5 +12,7 @@
 !LICENSE
 # o começo de cada treino, na imagem dos treinos
 !docker/run-flow.sh
+# a configuração do Prometheus e do Grafana, nas imagens deles
+!monitoring/
 # o bytecode da máquina: a imagem compila o seu
 **/__pycache__/
