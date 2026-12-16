@@ -19,7 +19,8 @@ uv run pre-commit install
 - `artifacts/`: o modelo treinado pelo pipeline, com a limpeza dentro, e o experimento que o treinou, fora do Git.
 - `pipelines/`: os fluxos do Prefect, que orquestram o pipeline, fora do pacote: só chamam os comandos do projeto.
 - `tests/`: os testes automatizados.
-- `docker/`: os Dockerfiles das imagens de container (a API, o Gerador de Anúncios e os treinos, com o começo de cada um, `run-flow.sh`), construídas a partir da raiz do repositório; o `.dockerignore`, na raiz, lista o que pode entrar nelas.
+- `docker/`: os Dockerfiles das imagens de container (a API, o Gerador de Anúncios, os treinos, com o começo de cada um, `run-flow.sh`, e o Prometheus), construídas a partir da raiz do repositório; o `.dockerignore`, na raiz, lista o que pode entrar nelas.
+- `monitoring/`: a configuração da observabilidade, que vai para as imagens dela: a do Prometheus, em `prometheus/`.
 - `compose.yaml` e `compose.override.yaml`: o ambiente local com o Docker Compose, a base e o arquivo do desenvolvimento.
 - `infra/terraform/`: a infraestrutura de produção no Google Cloud, declarada no Terraform: os módulos, em `modules/`, cada um com os testes de plano, e a produção, em `environments/production/`.
 - `infra/configure.sh`: a configuração da aplicação na nuvem, depois do `apply`: os usuários do MLflow, o token do GitHub e o *work pool* do Prefect.
@@ -58,4 +59,5 @@ A branch `main` é protegida: nenhuma mudança entra nela sem um pull request co
 - A interface, em `app/`, só fala com a API, por HTTP: nunca importa o pacote `pet_adoption` nem as bibliotecas do modelo, e as dependências dela ficam no grupo `ui`. O Ruff recusa a importação (`app/ruff.toml`).
 - As versões, o [registro de mudanças](CHANGELOG.md) e as tags de versão saem do release automatizado, a cada push na `main`, a partir das mensagens dos commits: `feat` lança uma versão com funcionalidade nova, `fix` e `perf`, uma de correção, e os outros tipos não lançam versão. Por isso, escreva o título do pull request para quem usa o projeto: ele vira a entrada do registro.
 - Toda dependência nova de execução, no pacote ou no grupo `ui`, entra numa imagem de container e passa pela varredura dela: prefira a que traz menos dependências, como o `mlflow-skinny` no lugar do `mlflow`.
+- Uma métrica nova fica em `src/pet_adoption/serving/metrics.py`, com o nome no padrão do OpenTelemetry (minúsculas, separadas por pontos, com a unidade no `unit`) e só com atributos de poucos valores, como a versão do modelo: nunca o identificador da requisição nem um dado do anúncio, que criariam uma série por valor.
 - Todo código novo vem com testes. A cobertura do pacote e da interface não pode cair: quando ela subir, suba o limite `fail_under`, no `pyproject.toml`, para logo abaixo dela.

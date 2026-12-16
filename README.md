@@ -108,7 +108,7 @@ No container, a página atende na rede dele, pela variável `STREAMLIT_SERVER_AD
 
 ## Ambiente local com o Docker Compose
 
-O servidor do MLflow, a API e o Gerador de Anúncios sobem juntos, cada um num container, pelo [Docker Compose](https://docs.docker.com/compose/), descritos no `compose.yaml`. Copie o `.env.example` para `.env` (seção "Configuração"): a variável `COMPOSE_PROFILES` diz os perfis que sobem, `app` (a API e o Gerador de Anúncios), `mlops` (o servidor do MLflow) e `orch` (o servidor do Prefect, seção "Orquestração"). Depois:
+O servidor do MLflow, a API e o Gerador de Anúncios sobem juntos, cada um num container, pelo [Docker Compose](https://docs.docker.com/compose/), descritos no `compose.yaml`. Copie o `.env.example` para `.env` (seção "Configuração"): a variável `COMPOSE_PROFILES` diz os perfis que sobem, `app` (a API e o Gerador de Anúncios), `mlops` (o servidor do MLflow), `orch` (o servidor do Prefect, seção "Orquestração") e `obs` (o Prometheus, seção "Observabilidade"). Depois:
 
 ```bash
 uv run just up
@@ -262,6 +262,18 @@ uv run scripts/generate_batch.py --seed 7 --first-id 23000 --n 500 --output gs:/
 Com o orquestrador fora do ar, o evento se perde, sem erro no gerador: o lote fica na zona de chegada até a próxima execução agendada.
 
 As decisões estão no [ADR 0022](docs/adr/0022-orchestration-in-production.md).
+
+## Observabilidade
+
+A API mede o que atende e o que o modelo prevê, pelo [OpenTelemetry](https://opentelemetry.io/), e envia as métricas ao [Prometheus](https://prometheus.io/), que as guarda. As métricas das requisições vêm da telemetria nativa do FastAPI: a duração (`http_server_request_duration_seconds`, um histograma, com a rota, o método e o código da resposta, que dá também o volume e os erros) e as requisições em andamento (`http_server_active_requests`); as sondas de saúde ficam de fora. As de domínio vêm de `src/pet_adoption/serving/metrics.py`: a probabilidade prevista (`pet_adoption_prediction_probability`, um histograma com faixas de 0,1) e as predições por decisão (`pet_adoption_predictions_total`, com o rótulo `adopted`), as 2 com a versão do modelo; num lote, cada anúncio conta.
+
+O endereço do receptor fica no grupo `telemetry` da configuração, vazio no `configs/base.yaml`: sem ele, a API não mede nem envia nada, como nos testes e no `uv run pet-adoption serve`. No ambiente local com o Docker Compose, a API envia ao Prometheus do perfil `obs` a cada 15 segundos (`telemetry.export_interval`); sem o perfil, ela funciona igual e registra um erro a cada envio que falha. Com o ambiente no ar, a interface do Prometheus fica em http://127.0.0.1:9090, e a aba *Query* aceita consultas como a taxa de predições por segundo, no último minuto:
+
+```promql
+sum(rate(pet_adoption_predictions_total[1m]))
+```
+
+Cada processo da API envia as próprias métricas, com o rótulo `job` (`pet-adoption-api`), o `instance` (um identificador gerado a cada início) e o `service_version` (a versão do pacote): várias instâncias, como as da nuvem, aparecem separadas, e a soma junta todas. O Prometheus roda a imagem do `docker/prometheus.Dockerfile`, a oficial com a configuração do projeto (`monitoring/prometheus/prometheus.yml`) e o receptor OTLP ligado, e guarda as séries no volume `prometheus`, até 1 GB. A integração contínua constrói a imagem, confere a configuração com o `promtool` e a varre. As decisões estão no [ADR 0024](docs/adr/0024-observability-with-opentelemetry.md).
 
 ## Testes
 

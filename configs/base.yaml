@@ -21,3 +21,6 @@ mlflow:
   model_name: pet-adoption  # o modelo no registro
 serving:
   threshold: 0.5  # a partir desta probabilidade, a API prevê a adoção em até 30 dias
+telemetry:
+  endpoint: null  # o receptor OTLP das métricas, como http://127.0.0.1:9090/api/v1/otlp/v1/metrics; null: sem métricas
+  export_interval: 15  # os segundos entre um envio das métricas e o seguinte

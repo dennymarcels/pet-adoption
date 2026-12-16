@@ -27,7 +27,7 @@ pet-adoption = "pet_adoption.cli:app"
 
 [project.optional-dependencies]
 serving = [
-    "fastapi>=0.143.1",
+    "fastapi[opentelemetry]>=0.143.1",
     "uvicorn>=0.54.0",
 ]
 
