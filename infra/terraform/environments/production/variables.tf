@@ -20,3 +20,10 @@ variable "github_repository" {
   description = "O repositório do GitHub que implanta, como <usuário>/pet-adoption."
   type        = string
 }
+
+# quem abre o túnel do IAP até o Grafana; vazio, ninguém
+variable "operators" {
+  description = "Quem opera a observabilidade, como membros do IAM (user:<e-mail>)."
+  type        = list(string)
+  default     = []
+}

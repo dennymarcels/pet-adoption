@@ -1,6 +1,6 @@
 # A produção: as APIs, a rede privada, a entrada do GitHub Actions, os registros
 # de imagens e de modelos, o orquestrador e os serviços da API e do Gerador de
-# Anúncios
+# Anúncios, e a observabilidade
 
 locals {
   # a imagem oficial do MLflow, na versão do uv.lock, com os pacotes do Cloud
@@ -72,6 +72,22 @@ module "application" {
   region                     = var.region
   mlflow_api_password_secret = module.model_registry.api_password_secret
   deployer                   = module.github_federation.deployer_principal
+}
+
+module "observability" {
+  source            = "../../modules/observability"
+  project_id        = var.project_id
+  region            = var.region
+  zone              = "${var.region}-a"
+  network           = module.network.network
+  subnetwork        = module.network.subnetwork
+  otlp_source_range = module.network.subnetwork_range
+  image_repository  = module.image_registry.repository_id
+  deployer          = module.github_federation.deployer_principal
+  operators         = var.operators
+
+  # a VM, o firewall e o papel do túnel esperam os papéis do apply que os cria
+  depends_on = [module.project, module.github_federation]
 }
 
 # a leitura da senha da API ganhou a condição do staging (decisão do módulo)

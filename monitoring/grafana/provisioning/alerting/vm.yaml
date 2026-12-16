@@ -1,0 +1,41 @@
+# O alerta da VM da observabilidade, na produção: o disco quase cheio. Ele guarda
+# as séries do Prometheus (até 1 GB), o banco do Grafana e as imagens que cada
+# deploy baixa; cheio, o Prometheus para de gravar, e as métricas se perdem. No
+# ambiente local, sem o node_exporter, não há dados, e nada dispara.
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: vm
+    folder: pet-adoption
+    interval: 1m
+    rules:
+      - uid: vm-disk-usage
+        title: Disco da VM da observabilidade quase cheio
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              # a fração ocupada do disco dos dados dos containers
+              expr: >-
+                1 - node_filesystem_avail_bytes{job="node", mountpoint="/mnt/stateful_partition"}
+                / node_filesystem_size_bytes{job="node", mountpoint="/mnt/stateful_partition"}
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0.8]
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: O disco da VM da observabilidade passou de 80%.
+          description: "A fração ocupada do disco: {{ humanizePercentage $values.A.Value }}."

@@ -27,8 +27,9 @@ resource "google_secret_manager_secret_iam_member" "api_password" {
 # Os 2 serviços públicos, criados com a imagem de exemplo do Google. Cada
 # atributo tem um dono só: o Terraform cria o serviço, a conta, o acesso
 # público e o teto de instâncias; o deploy.yml troca, a cada versão, a imagem,
-# as variáveis, as sondas e a memória (os containers), a revisão e o tráfego do
-# canário, e o Terraform ignora o que ele muda
+# as variáveis, as sondas e a memória (os containers), a saída da API para a
+# rede privada, a revisão e o tráfego do canário, e o Terraform ignora o que
+# ele muda
 resource "google_cloud_run_v2_service" "this" {
   for_each = local.services
 
@@ -53,6 +54,7 @@ resource "google_cloud_run_v2_service" "this" {
   lifecycle {
     ignore_changes = [
       template[0].containers,
+      template[0].vpc_access,
       template[0].revision,
       template[0].labels,
       template[0].annotations,

@@ -1,0 +1,30 @@
+#cloud-config
+# O Container-Optimized OS roda o cloud-init a cada início, e o /etc não guarda
+# nada entre um início e outro: o script e os serviços são escritos de novo a
+# cada vez. Os dados dos containers ficam nos volumes do Docker, no disco.
+write_files:
+  - path: /etc/observability/start.sh
+    permissions: "0644"
+    content: |
+      ${indent(6, start_script)}
+  - path: /etc/systemd/system/observability@.service
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=O %i da observabilidade do pet-adoption
+      Requires=docker.service network-online.target
+      After=docker.service network-online.target
+
+      [Service]
+      ExecStart=/bin/bash /etc/observability/start.sh %i
+      # o - aceita a falha: sem a imagem, o container não existe; 30 s para
+      # o container gravar o que tem e terminar, na e2-micro, antes de o
+      # Docker o matar
+      ExecStop=-/usr/bin/docker stop --time=30 %i
+      TimeoutStopSec=45
+      Restart=on-failure
+      RestartSec=10
+
+runcmd:
+  - systemctl daemon-reload
+  - systemctl start observability@prometheus.service observability@grafana.service observability@node-exporter.service

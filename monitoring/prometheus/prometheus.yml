@@ -1,9 +1,18 @@
-# A configuração do Prometheus do pet-adoption. Ele não lê nenhum endereço: a
-# API envia as métricas ao receptor OTLP, ligado na imagem
-# (docker/prometheus.Dockerfile). O service.name e o service.instance.id do
-# recurso de quem envia viram os rótulos job e instance de cada série.
+# A configuração do Prometheus do pet-adoption. A API não é lida: ela envia as
+# métricas ao receptor OTLP, ligado na imagem (docker/prometheus.Dockerfile). O
+# service.name e o service.instance.id do recurso de quem envia viram os
+# rótulos job e instance de cada série.
 otlp:
   # os outros atributos do recurso que viram rótulos de cada série: a versão do
   # pacote, que separa o canário da versão estável
   promote_resource_attributes:
     - service.version
+
+# a única leitura: o node_exporter, que mede a VM da observabilidade na produção
+# (a memória, a CPU e o disco). Ele só existe na VM, na rede dos containers; no
+# ambiente local, o alvo fica fora do ar (up == 0), sem efeito no resto.
+scrape_configs:
+  - job_name: node
+    scrape_interval: 15s
+    static_configs:
+      - targets: [node-exporter:9100]

@@ -41,6 +41,9 @@ env:
   TF_VAR_github_repository: ${{ github.repository }}
   TF_VAR_staging_project_id: ${{ vars.GCP_STAGING_PROJECT_ID }}
   TF_VAR_production_project_id: ${{ vars.GCP_PROJECT_ID }}
+  # quem abre o túnel do IAP até o Grafana da produção, como uma lista do
+  # Terraform (["user:<e-mail>"]); sem a variável, a lista vazia
+  TF_VAR_operators: ${{ vars.GCP_OPERATORS || '[]' }}
   ENVIRONMENTS: infra/terraform/environments
 
 jobs:
