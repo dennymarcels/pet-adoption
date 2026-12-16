@@ -108,7 +108,7 @@ No container, a página atende na rede dele, pela variável `STREAMLIT_SERVER_AD
 
 ## Ambiente local com o Docker Compose
 
-O servidor do MLflow, a API e o Gerador de Anúncios sobem juntos, cada um num container, pelo [Docker Compose](https://docs.docker.com/compose/), descritos no `compose.yaml`. Copie o `.env.example` para `.env` (seção "Configuração"): a variável `COMPOSE_PROFILES` diz os perfis que sobem, `app` (a API e o Gerador de Anúncios), `mlops` (o servidor do MLflow), `orch` (o servidor do Prefect, seção "Orquestração") e `obs` (o Prometheus, seção "Observabilidade"). Depois:
+O servidor do MLflow, a API e o Gerador de Anúncios sobem juntos, cada um num container, pelo [Docker Compose](https://docs.docker.com/compose/), descritos no `compose.yaml`. Copie o `.env.example` para `.env` (seção "Configuração"): a variável `COMPOSE_PROFILES` diz os perfis que sobem, `app` (a API e o Gerador de Anúncios), `mlops` (o servidor do MLflow), `orch` (o servidor do Prefect, seção "Orquestração") e `obs` (o Prometheus e o Grafana, seção "Observabilidade"). Depois:
 
 ```bash
 uv run just up
@@ -273,7 +273,13 @@ O endereço do receptor fica no grupo `telemetry` da configuração, vazio no `c
 sum(rate(pet_adoption_predictions_total[1m]))
 ```
 
-Cada processo da API envia as próprias métricas, com o rótulo `job` (`pet-adoption-api`), o `instance` (um identificador gerado a cada início) e o `service_version` (a versão do pacote): várias instâncias, como as da nuvem, aparecem separadas, e a soma junta todas. O Prometheus roda a imagem do `docker/prometheus.Dockerfile`, a oficial com a configuração do projeto (`monitoring/prometheus/prometheus.yml`) e o receptor OTLP ligado, e guarda as séries no volume `prometheus`, até 1 GB. A integração contínua constrói a imagem, confere a configuração com o `promtool` e a varre. As decisões estão no [ADR 0024](docs/adr/0024-observability-with-opentelemetry.md).
+Cada processo da API envia as próprias métricas, com o rótulo `job` (`pet-adoption-api`), o `instance` (um identificador gerado a cada início) e o `service_version` (a versão do pacote): várias instâncias, como as da nuvem, aparecem separadas, e a soma junta todas. O Prometheus roda a imagem do `docker/prometheus.Dockerfile`, a oficial com a configuração do projeto (`monitoring/prometheus/prometheus.yml`) e o receptor OTLP ligado, e guarda as séries no volume `prometheus`, até 1 GB. A integração contínua constrói a imagem, confere a configuração com o `promtool` e a varre.
+
+O [Grafana](https://grafana.com/docs/grafana/latest/), também no perfil `obs`, mostra as métricas num painel e avalia os alertas. Antes de subi-lo pela primeira vez, troque a senha do administrador no `.env` (`GF_SECURITY_ADMIN_PASSWORD`; o usuário é `admin`): ela vale na criação do banco dele, no volume `grafana`. A página fica em http://127.0.0.1:3000, e o painel *API de predição*, na pasta `pet-adoption`, mostra os sinais de ouro da API (o tráfego por rota, a taxa de erros 5xx, o p50, o p95 e o p99 da latência da predição e as requisições em andamento) e o que o modelo prevê (a distribuição das probabilidades e a proporção de adoções previstas, por versão do modelo).
+
+A fonte de dados, o painel e os alertas são provisionados por arquivos, em `monitoring/grafana/`, que a imagem do `docker/grafana.Dockerfile` leva; na interface, eles ficam só para leitura. Para mudar o painel, edite uma cópia na interface (*Edit*, *Save as copy*), exporte o JSON (*Export*, *Export as JSON*) e troque o `monitoring/grafana/dashboards/api.json` por ele, sem o `id`, com o `uid` e o título do original, pelo pull request.
+
+Os alertas avaliam, a cada minuto, os sintomas que quem usa a API sente: mais de 5% das requisições com um erro 5xx e o p95 da latência da predição acima de 0,5 segundo, cada um por 5 minutos seguidos. Sem tráfego, nada dispara. O estado de cada um aparece em *Alerting*, *Alert rules*; o projeto não configura um canal de avisos, que pede uma conta num serviço de mensagens. As decisões estão no [ADR 0024](docs/adr/0024-observability-with-opentelemetry.md).
 
 ## Testes
 

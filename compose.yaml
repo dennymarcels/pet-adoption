@@ -1,6 +1,6 @@
 # O ambiente local do pet-adoption: o servidor do MLflow, a API, o Gerador de
-# Anúncios, o servidor do Prefect e o Prometheus, cada um num container, na rede
-# do projeto. Sobe com `just up`.
+# Anúncios, o servidor do Prefect, o Prometheus e o Grafana, cada um num
+# container, na rede do projeto. Sobe com `just up`.
 name: pet-adoption
 
 # os registros que o Docker guarda de cada container, com limite: sem ele, o
@@ -140,6 +140,30 @@ services:
       start_period: 30s
     logging: *logging
 
+  grafana:
+    build:
+      context: .
+      dockerfile: docker/grafana.Dockerfile
+    image: pet-adoption-grafana
+    profiles: [obs]
+    # a senha do administrador, GF_SECURITY_ADMIN_PASSWORD, vem do .env
+    env_file:
+      - path: .env
+        required: false
+    # o banco do Grafana no volume: os usuários e o histórico dos alertas
+    # sobrevivem à troca do container
+    volumes:
+      - grafana:/var/lib/grafana
+    ports:
+      - 127.0.0.1:3000:3000
+    healthcheck:
+      test: [CMD, wget, --quiet, --spider, http://127.0.0.1:3000/api/health]
+      start_period: 30s
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    logging: *logging
+
 volumes:
   # os arquivos dos registros da API
   logs:
@@ -147,3 +171,5 @@ volumes:
   prefect:
   # as séries do Prometheus
   prometheus:
+  # o banco do Grafana
+  grafana:

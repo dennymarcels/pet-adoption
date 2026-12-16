@@ -1,0 +1,7 @@
+# As exceções da varredura de vulnerabilidades, cada uma com o motivo e a data
+# para rever (exp:): passada a data, ela volta a barrar o pull request.
+
+# O plugin do Tempo, que vem na imagem do Grafana 13.4.0, a última: o projeto
+# não usa o Tempo, e o plugin só roda com uma fonte de dados dele.
+CVE-2026-21728 exp:2027-01-31
+CVE-2026-28377 exp:2027-01-31
