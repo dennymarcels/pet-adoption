@@ -1,0 +1,15 @@
+# A fonte de dados do Grafana: o Prometheus do projeto, pelo nome do serviço.
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    # o identificador que o painel e os alertas citam
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+    jsonData:
+      # o intervalo dos envios da API (telemetry.export_interval): o
+      # $__rate_interval dos painéis parte dele
+      timeInterval: 15s

@@ -3,11 +3,11 @@ status: aceita
 date: 2026-12-15
 ---
 
-# A observabilidade da API com o OpenTelemetry e o Prometheus
+# A observabilidade da API com o OpenTelemetry, o Prometheus e o Grafana
 
 ## Contexto e problema
 
-Os registros contam o que aconteceu em cada requisição (ADR 0006), mas não dizem, sem abri-los, se a API está saudável: quantas requisições ela atende, quanto elas demoram, quantas falham e o que o modelo está prevendo. Na nuvem, a API roda no Cloud Run, que escala de 0 a 2 instâncias, cada uma com o seu processo: quem coleta as métricas não sabe quantas instâncias existem nem onde elas estão. Como medir a API e o modelo, guardar as medidas e consultá-las, igual na máquina e na nuvem?
+Os registros contam o que aconteceu em cada requisição (ADR 0006), mas não dizem, sem abri-los, se a API está saudável: quantas requisições ela atende, quanto elas demoram, quantas falham e o que o modelo está prevendo. Na nuvem, a API roda no Cloud Run, que escala de 0 a 2 instâncias, cada uma com o seu processo: quem coleta as métricas não sabe quantas instâncias existem nem onde elas estão. Como medir a API e o modelo, guardar as medidas, mostrá-las e avisar quando algo vai mal, igual na máquina e na nuvem?
 
 ## Opções consideradas
 
@@ -25,6 +25,7 @@ O desenho:
 - **As métricas de domínio em `serving/metrics.py`,** pela API de métricas do OpenTelemetry: um histograma da probabilidade, com faixas de 0,1, e um contador das predições pela decisão, os 2 com a versão do modelo, que separa o canário da versão estável. O anúncio e o identificador da requisição nunca viram atributo, para que o número de séries não cresça com eles.
 - **O provedor criado pela API,** com o SDK do OpenTelemetry e o exportador OTLP por HTTP, a partir do grupo `telemetry` da configuração do projeto: o endereço do receptor e o intervalo entre os envios. Sem o endereço, não há provedor, e nada é medido nem enviado. O recurso diz o nome do serviço, a versão do pacote e um identificador gerado por processo, que separa as instâncias. A configuração automática do FastAPI, pelas variáveis `OTEL_*`, ficou de fora: ela cria um provedor global, que só pode ser criado uma vez por processo, e deixaria o endereço fora das camadas validadas da configuração. As dependências vêm do extra `opentelemetry` do FastAPI, o oficial.
 - **O Prometheus com o receptor OTLP ligado,** numa imagem própria (`docker/prometheus.Dockerfile`: a oficial, fixada pelo *digest*, com a configuração do projeto), no perfil `obs` do Compose, com as séries num volume e a retenção pelo tamanho. O `service.name` e o `service.instance.id` viram os rótulos `job` e `instance`, e a versão do pacote vira o rótulo `service_version`. O receptor não tem autenticação: fica só na rede do Compose e na porta de `127.0.0.1`.
+- **O Grafana mostra o painel e avalia os alertas,** com a fonte de dados, o painel e as regras provisionados por arquivos, numa imagem própria (`docker/grafana.Dockerfile`), no mesmo perfil `obs`: o que está na interface é o que está no repositório. Os alertas são pelos sintomas (os erros 5xx e o p95 da latência), com 5 minutos de espera, e não disparam sem tráfego, porque a API do Cloud Run escala a zero. Ficam no Grafana, e não no Prometheus com o Alertmanager, para não ter um terceiro serviço; o canal dos avisos fica de fora do projeto, porque pede uma conta num serviço de mensagens.
 - **A API do Compose envia sempre ao Prometheus,** pelo nome do serviço: sem o perfil `obs`, ela funciona igual, e o exportador registra um erro a cada envio que falha, sem atrasar as requisições.
 
 ### Consequências
@@ -33,4 +34,6 @@ O desenho:
 - Bom: sem o receptor, como nos testes, a API funciona igual, sem enviar nada.
 - Bom: cada instância envia as suas métricas, separadas pelo rótulo `instance`.
 - Ruim: o envio é menos visível que a leitura do `/metrics`: para ver as métricas, é preciso consultar o Prometheus.
-- Ruim: a imagem do Prometheus é mais uma a construir, varrer e atualizar.
+- Bom: o painel e os alertas mudam pelo pull request, revisados como o código.
+- Ruim: as imagens do Prometheus e do Grafana são mais 2 a construir, varrer e atualizar.
+- Ruim: o painel muda pela exportação do JSON, e não direto na interface.
