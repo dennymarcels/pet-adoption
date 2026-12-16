@@ -22,7 +22,7 @@ uv run pre-commit install
 - `docker/`: os Dockerfiles das imagens de container (a API, o Gerador de Anúncios, os treinos, com o começo de cada um, `run-flow.sh`, o Prometheus e o Grafana), construídas a partir da raiz do repositório (o Prometheus e o Grafana com a configuração de `monitoring/`); o `.dockerignore`, na raiz, lista o que pode entrar nelas.
 - `monitoring/`: a configuração da observabilidade, que vai para as imagens dela: a do Prometheus, em `prometheus/`, e a do Grafana, em `grafana/`, com a fonte de dados e os alertas em `provisioning/` e o painel em `dashboards/`.
 - `compose.yaml` e `compose.override.yaml`: o ambiente local com o Docker Compose, a base e o arquivo do desenvolvimento.
-- `infra/terraform/`: a infraestrutura de produção no Google Cloud, declarada no Terraform: os módulos, em `modules/`, cada um com os testes de plano, e a produção, em `environments/production/`.
+- `infra/terraform/`: a infraestrutura de produção no Google Cloud, declarada no Terraform: os módulos, em `modules/`, cada um com os testes de plano, e a produção, em `environments/production/`; a VM da observabilidade sobe os containers pelo `cloud-init` e pelo script do módulo `observability`.
 - `infra/configure.sh`: a configuração da aplicação na nuvem, depois do `apply`: os usuários do MLflow, o token do GitHub e o *work pool* do Prefect.
 - `prefect.yaml`: a implantação do fluxo de treino no Prefect da nuvem, com a agenda e o gatilho.
 - `scripts/`: o teste de fumaça do deploy e o gerador de lotes, que simula a chegada de anúncios novos.

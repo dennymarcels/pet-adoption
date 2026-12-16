@@ -18,6 +18,16 @@ output "urls" {
   value       = module.application.urls
 }
 
+output "grafana_tunnel" {
+  description = "O comando que abre o túnel do IAP até o Grafana da produção, em http://localhost:3000."
+  value       = module.observability.grafana_tunnel
+}
+
+output "otlp_endpoint" {
+  description = "O destino das métricas da API da produção: o receptor OTLP do Prometheus."
+  value       = module.observability.otlp_endpoint
+}
+
 output "github_variables" {
   description = "Os comandos que criam as variáveis do GitHub Actions, com a CLI gh."
   value = join("\n", compact([

@@ -27,6 +27,7 @@ O desenho:
 - **O Prometheus com o receptor OTLP ligado,** numa imagem própria (`docker/prometheus.Dockerfile`: a oficial, fixada pelo *digest*, com a configuração do projeto), no perfil `obs` do Compose, com as séries num volume e a retenção pelo tamanho. O `service.name` e o `service.instance.id` viram os rótulos `job` e `instance`, e a versão do pacote vira o rótulo `service_version`. O receptor não tem autenticação: fica só na rede do Compose e na porta de `127.0.0.1`.
 - **O Grafana mostra o painel e avalia os alertas,** com a fonte de dados, o painel e as regras provisionados por arquivos, numa imagem própria (`docker/grafana.Dockerfile`), no mesmo perfil `obs`: o que está na interface é o que está no repositório. Os alertas são pelos sintomas (os erros 5xx e o p95 da latência), com 5 minutos de espera, e não disparam sem tráfego, porque a API do Cloud Run escala a zero. Ficam no Grafana, e não no Prometheus com o Alertmanager, para não ter um terceiro serviço; o canal dos avisos fica de fora do projeto, porque pede uma conta num serviço de mensagens.
 - **A API do Compose envia sempre ao Prometheus,** pelo nome do serviço: sem o perfil `obs`, ela funciona igual, e o exportador registra um erro a cada envio que falha, sem atrasar as requisições.
+- **Na produção, o Prometheus e o Grafana numa VM `e2-micro` da rede privada,** sem endereço público, com o Container-Optimized OS (o Docker já instalado, as atualizações do Google e a configuração pelo `cloud-init`), e não no Cloud Run: o Prometheus guarda as séries no disco e precisa ficar sempre ligado, o que no Cloud Run custaria uma instância inteira, sem o disco. A API sai para a rede privada só para os endereços internos e envia ao endereço interno fixo da VM; o firewall só abre o receptor para a sub-rede do Cloud Run, e o Grafana e o SSH para o IAP. Quem opera abre o Grafana pelo túnel do IAP, com o papel do túnel: nada fica na internet. As imagens levam o commit, e não a versão, como a infraestrutura; o deploy as grava nos metadados da VM e a reinicia só quando elas mudam. O staging não tem observabilidade.
 
 ### Consequências
 
@@ -37,3 +38,4 @@ O desenho:
 - Bom: o painel e os alertas mudam pelo pull request, revisados como o código.
 - Ruim: as imagens do Prometheus e do Grafana são mais 2 a construir, varrer e atualizar.
 - Ruim: o painel muda pela exportação do JSON, e não direto na interface.
+- Ruim: a VM da produção custa todos os dias, mesmo sem tráfego, e é mais uma máquina a manter, ainda que o sistema se atualize sozinho.

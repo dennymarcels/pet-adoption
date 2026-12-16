@@ -8,7 +8,9 @@
 # aprovação do ambiente production, passa os 100% à revisão nova, implanta o
 # Gerador de Anúncios e implanta o fluxo de treino no Prefect, com a imagem dos
 # treinos da versão; se ela não é aprovada, o job Retira o canário devolve o
-# tráfego à revisão anterior.
+# tráfego à revisão anterior. A observabilidade (o Prometheus e o Grafana na VM
+# da rede privada) recebe as imagens do commit implantado no job Canário, antes
+# da revisão nova, que envia as métricas a ela.
 name: Deploy
 
 on:
@@ -37,6 +39,9 @@ env:
   STAGING_PROJECT: ${{ vars.GCP_STAGING_PROJECT_ID }}
   # a tag que disparou o workflow, ou a escolhida no botão
   VERSION: ${{ inputs.tag || github.ref_name }}
+  # as imagens da observabilidade levam o commit, e não a versão: são
+  # infraestrutura, como o Terraform, e o botão publica as do commit da main
+  OBSERVABILITY_TAG: commit-${{ github.sha }}
 
 jobs:
   staging:
@@ -51,6 +56,8 @@ jobs:
       api-digest: ${{ steps.published.outputs.api || steps.api.outputs.digest }}
       ui-digest: ${{ steps.published.outputs.ui || steps.ui.outputs.digest }}
       pipeline-digest: ${{ steps.published.outputs.pipeline || steps.pipeline.outputs.digest }}
+      prometheus-digest: ${{ steps.published.outputs.prometheus || steps.prometheus.outputs.digest }}
+      grafana-digest: ${{ steps.published.outputs.grafana || steps.grafana.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # a entrada sem chave: a federação de identidade aceita o token do
@@ -76,6 +83,11 @@ jobs:
               echo "::error::A versão $VERSION não tem a imagem $image publicada: o botão só implanta de novo uma versão já lançada."
               exit 1
             fi
+            echo "$image=$digest" >> "$GITHUB_OUTPUT"
+          done
+          for image in prometheus grafana; do
+            digest="$(gcloud artifacts docker images describe "$REGISTRY/$image:$OBSERVABILITY_TAG" \
+              --format='value(image_summary.digest)' 2>/dev/null || true)"
             echo "$image=$digest" >> "$GITHUB_OUTPUT"
           done
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -118,6 +130,27 @@ jobs:
           tags: ${{ env.REGISTRY }}/pipeline:${{ env.VERSION }}
           push: true
           cache-from: type=gha,scope=pipeline
+      - name: Publica a imagem do Prometheus
+        id: prometheus
+        if: steps.published.outputs.prometheus == ''
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/prometheus.Dockerfile
+          tags: ${{ env.REGISTRY }}/prometheus:${{ env.OBSERVABILITY_TAG }}
+          push: true
+          cache-from: type=gha,scope=prometheus
+      - name: Publica a imagem do Grafana
+        id: grafana
+        if: steps.published.outputs.grafana == ''
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/grafana.Dockerfile
+          build-args: APT_DATE=${{ steps.date.outputs.day }}
+          tags: ${{ env.REGISTRY }}/grafana:${{ env.OBSERVABILITY_TAG }}
+          push: true
+          cache-from: type=gha,scope=grafana
       # a mesma imagem que vai para a produção, pelo digest, no staging: todo o
       # tráfego dele, sem canário. A API do staging lê o modelo do registro da
       # produção, com o usuário só de leitura e a senha do segredo da
@@ -198,11 +231,35 @@ jobs:
           revision="$(gcloud run services describe pet-adoption-api --region="$REGION" \
             --format=json | jq --raw-output '.status.traffic | max_by(.percent // 0) | .revisionName')"
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      # as imagens do commit nos metadados da VM da observabilidade, que a VM
+      # lê ao iniciar: a VM só é reiniciada quando elas mudam
+      - name: Atualiza a observabilidade
+        env:
+          PROMETHEUS: ${{ env.REGISTRY }}/prometheus@${{ needs.staging.outputs.prometheus-digest }}
+          GRAFANA: ${{ env.REGISTRY }}/grafana@${{ needs.staging.outputs.grafana-digest }}
+        run: |
+          ZONE="$(gcloud compute instances list --filter=name=pet-adoption-observability \
+            --format='value(zone.basename())')"
+          metadata="$(gcloud compute instances describe pet-adoption-observability \
+            --zone="$ZONE" --format=json)"
+          running() {
+            jq --raw-output --arg key "$1-image" '.metadata.items[] | select(.key == $key) | .value' <<< "$metadata"
+          }
+          if [[ "$(running prometheus)" == "$PROMETHEUS" && "$(running grafana)" == "$GRAFANA" ]]; then
+            echo "A observabilidade já roda as imagens deste commit."
+            exit 0
+          fi
+          gcloud compute instances add-metadata pet-adoption-observability --zone="$ZONE" \
+            --metadata="prometheus-image=$PROMETHEUS,grafana-image=$GRAFANA"
+          gcloud compute instances stop pet-adoption-observability --zone="$ZONE"
+          gcloud compute instances start pet-adoption-observability --zone="$ZONE"
       # a revisão nova, sem tráfego, com a etiqueta: ela ganha um endereço
       # próprio, e quem usa a aplicação continua na revisão anterior; a API
       # carrega o @champion do servidor do MLflow com o usuário dela, só de
       # leitura, e a senha, que o Cloud Run lê do Secret Manager, com tempo para
-      # o servidor, que escala a zero, subir
+      # o servidor, que escala a zero, subir; ela sai para a rede privada só
+      # para os endereços internos, e envia as métricas ao Prometheus da VM,
+      # pelo endereço interno fixo dela
       - name: Implanta a revisão nova da API, sem tráfego
         env:
           DIGEST: ${{ needs.staging.outputs.api-digest }}
@@ -210,6 +267,8 @@ jobs:
         run: |
           MLFLOW_URL="$(gcloud run services describe pet-adoption-mlflow \
             --region="$REGION" --format='value(status.url)')"
+          OBSERVABILITY="$(gcloud compute addresses describe pet-adoption-observability \
+            --region="$REGION" --format='value(address)')"
           gcloud run deploy pet-adoption-api \
             --image="$REGISTRY/api@$DIGEST" \
             --region="$REGION" \
@@ -220,7 +279,10 @@ jobs:
             --memory=1Gi \
             --min-instances=0 \
             --max-instances=2 \
-            --set-env-vars="PET_ADOPTION_MLFLOW__TRACKING_URI=$MLFLOW_URL,MLFLOW_TRACKING_USERNAME=pet-adoption-api,PET_ADOPTION_LOGGING__FORMAT=json,MLFLOW_HTTP_REQUEST_MAX_RETRIES=2,MLFLOW_HTTP_REQUEST_TIMEOUT=60" \
+            --network=pet-adoption \
+            --subnet=pet-adoption-run \
+            --vpc-egress=private-ranges-only \
+            --set-env-vars="PET_ADOPTION_MLFLOW__TRACKING_URI=$MLFLOW_URL,MLFLOW_TRACKING_USERNAME=pet-adoption-api,PET_ADOPTION_LOGGING__FORMAT=json,MLFLOW_HTTP_REQUEST_MAX_RETRIES=2,MLFLOW_HTTP_REQUEST_TIMEOUT=60,PET_ADOPTION_TELEMETRY__ENDPOINT=http://$OBSERVABILITY:9090/api/v1/otlp/v1/metrics" \
             --set-secrets=MLFLOW_TRACKING_PASSWORD=mlflow-api-password:latest \
             --startup-probe=httpGet.path=/health/ready,periodSeconds=10,timeoutSeconds=5,failureThreshold=18 \
             --liveness-probe=httpGet.path=/health/live,periodSeconds=30,timeoutSeconds=5
