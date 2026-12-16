@@ -2,10 +2,15 @@
 # para rever (exp:): passada a data, ela volta a barrar o pull request.
 
 # A biblioteca padrão do Go e o golang.org/x/net, compilados no Prometheus
-# 3.17.0, a última versão: as correções saíram no Go 1.27.5 e no x/net 0.64.0,
-# ainda sem uma versão do Prometheus com elas.
+# 3.17.0 e no Grafana 13.4.0, as últimas versões: as correções saíram no Go
+# 1.27.5 e no x/net 0.64.0, ainda sem uma versão dos 2 com elas.
 CVE-2026-97044 exp:2027-01-31
 CVE-2026-97047 exp:2027-01-31
 CVE-2026-97048 exp:2027-01-31
 CVE-2026-97049 exp:2027-01-31
 CVE-2026-97053 exp:2027-01-31
+
+# O plugin do Tempo, que vem na imagem do Grafana 13.4.0, a última: o projeto
+# não usa o Tempo, e o plugin só roda com uma fonte de dados dele.
+CVE-2026-21728 exp:2027-01-31
+CVE-2026-28377 exp:2027-01-31

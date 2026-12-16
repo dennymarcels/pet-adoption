@@ -1,0 +1,10 @@
+# Os painéis do Grafana, lidos dos arquivos JSON da pasta, na pasta pet-adoption
+# da interface. Só para leitura: uma mudança volta ao arquivo, pelo pull request.
+apiVersion: 1
+providers:
+  - name: pet-adoption
+    folder: pet-adoption
+    type: file
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards
