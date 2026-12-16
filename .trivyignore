@@ -1,0 +1,11 @@
+# As exceções da varredura de vulnerabilidades, cada uma com o motivo e a data
+# para rever (exp:): passada a data, ela volta a barrar o pull request.
+
+# A biblioteca padrão do Go e o golang.org/x/net, compilados no Prometheus
+# 3.17.0, a última versão: as correções saíram no Go 1.27.5 e no x/net 0.64.0,
+# ainda sem uma versão do Prometheus com elas.
+CVE-2026-97044 exp:2027-01-31
+CVE-2026-97047 exp:2027-01-31
+CVE-2026-97048 exp:2027-01-31
+CVE-2026-97049 exp:2027-01-31
+CVE-2026-97053 exp:2027-01-31

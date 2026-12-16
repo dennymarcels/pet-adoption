@@ -8,9 +8,11 @@ import numpy as np
 import pandas as pd
 import pytest
 import structlog
-from conftest import VALID_LISTING
+from conftest import VALID_LISTING, points
 from fastapi.testclient import TestClient
 from mlflow.exceptions import MlflowException
+from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from structlog.testing import capture_logs
 
 from pet_adoption import __version__
@@ -260,3 +262,91 @@ def test_unhandled_exception_is_logged_once_and_answered_with_500(
         ("request_handled", "pedido-42"),
     ]
     assert logs[1]["exc_info"] is True
+
+
+@pytest.fixture
+def reader(champion: InferenceModel) -> InMemoryMetricReader:
+    """O leitor em memória das métricas da API, no lugar do envio ao receptor."""
+    return InMemoryMetricReader()
+
+
+@pytest.fixture
+def measured_client(reader: InMemoryMetricReader) -> Iterator[TestClient]:
+    """A API no ar, com as métricas lidas pelo leitor em memória."""
+    app = create_app(MeterProvider(metric_readers=[reader]))
+    with TestClient(app) as client:
+        yield client
+
+
+def test_requests_are_measured_by_the_route_template(
+    measured_client: TestClient, reader: InMemoryMetricReader
+) -> None:
+    measured_client.post("/v1/predict", json=LISTING)
+    measured_client.post("/v1/predict", json=LISTING | {"tipo": "Papagaio"})
+    measured_client.post("/v1/predict/batch", json={"listings": [LISTING] * 2})
+
+    durations = {
+        (
+            point.attributes["http.route"],
+            point.attributes["http.response.status_code"],
+        ): point.count
+        for point in points(reader, "http.server.request.duration")
+    }
+    assert durations == {
+        ("/v1/predict", 200): 1,
+        ("/v1/predict", 422): 1,
+        ("/v1/predict/batch", 200): 1,
+    }
+
+
+def test_probes_are_not_measured(
+    measured_client: TestClient, reader: InMemoryMetricReader
+) -> None:
+    measured_client.get("/health/live")
+    measured_client.get("/health/ready")
+
+    assert points(reader, "http.server.request.duration") == []
+
+
+def test_predictions_of_a_batch_are_counted_one_by_one(
+    measured_client: TestClient, reader: InMemoryMetricReader
+) -> None:
+    measured_client.post("/v1/predict", json=LISTING)
+    measured_client.post("/v1/predict/batch", json={"listings": [LISTING] * 3})
+
+    counted = sum(point.value for point in points(reader, "pet_adoption.predictions"))
+    assert counted == 4
+    assert {
+        point.attributes["model.version"]
+        for point in points(reader, "pet_adoption.predictions")
+    } == {"1"}
+
+
+def test_failure_is_measured_as_a_server_error(
+    champion: InferenceModel, reader: InMemoryMetricReader
+) -> None:
+    app = create_app(MeterProvider(metric_readers=[reader]))
+
+    @app.get("/v1/failure")
+    def failure() -> None:
+        raise RuntimeError("falha de propósito")
+
+    with TestClient(app) as client:
+        client.get("/v1/failure")
+
+    (point,) = points(reader, "http.server.request.duration")
+    assert point.attributes["http.response.status_code"] == 500
+    assert point.attributes["error.type"] == "500"
+
+
+def test_memory_of_the_api_process_is_measured(
+    measured_client: TestClient, reader: InMemoryMetricReader
+) -> None:
+    (memory,) = points(reader, "process.memory.usage")
+
+    assert memory.value > 0
+
+
+@pytest.mark.usefixtures("champion")
+def test_without_the_receiver_nothing_is_measured() -> None:
+    assert create_app().state.meter_provider is None

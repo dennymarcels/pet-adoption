@@ -13,6 +13,7 @@ import structlog
 from fastapi.testclient import TestClient
 from hypothesis import settings
 from mlflow import MlflowClient
+from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from ui_settings import get_settings as get_ui_settings
 
 from pet_adoption.config import (
@@ -55,6 +56,22 @@ ListingFactory = Callable[..., pd.DataFrame]
 
 # os arquivos de experimento versionados no repositório
 EXPERIMENTS = Path(__file__).parents[1] / "configs" / "experiments"
+
+
+def points(reader: InMemoryMetricReader, name: str) -> list[Any]:
+    """Os pontos de uma métrica, lidos agora do leitor em memória."""
+    data = reader.get_metrics_data()
+    # sem nenhuma medida, o leitor não tem o que devolver
+    if data is None:
+        return []
+    return [
+        point
+        for resource in data.resource_metrics
+        for scope in resource.scope_metrics
+        for metric in scope.metrics
+        if metric.name == name
+        for point in metric.data.data_points
+    ]
 
 
 @pytest.fixture

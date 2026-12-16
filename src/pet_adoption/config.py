@@ -5,6 +5,7 @@ __all__ = [
     "LoggingSettings",
     "MlflowSettings",
     "ServingSettings",
+    "TelemetrySettings",
     "Settings",
     "get_settings",
     "DummySettings",
@@ -25,7 +26,15 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, FilePath, SecretStr, field_validator
+from pydantic import (
+    AnyHttpUrl,
+    BaseModel,
+    ConfigDict,
+    Field,
+    FilePath,
+    SecretStr,
+    field_validator,
+)
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -115,6 +124,16 @@ class ServingSettings(BaseModel):
     threshold: float = Field(ge=0, le=1)
 
 
+class TelemetrySettings(BaseModel):
+    """Métricas da API, obrigatórias: vêm de `configs/base.yaml`."""
+
+    # o receptor OTLP que recebe as métricas, como o do Prometheus; sem ele
+    # (null), a API não mede nem envia nada
+    endpoint: AnyHttpUrl | None
+    # o intervalo, em segundos, entre um envio e o seguinte
+    export_interval: float = Field(gt=0)
+
+
 class Settings(BaseSettings):
     """Configuração do `pet-adoption`.
 
@@ -134,6 +153,7 @@ class Settings(BaseSettings):
     logging: LoggingSettings
     mlflow: MlflowSettings
     serving: ServingSettings
+    telemetry: TelemetrySettings
     # Chave de acesso à API de predição: um segredo, lido do .env ou do ambiente,
     # nunca do arquivo versionado. Reservada para a API, ainda não usada.
     api_key: SecretStr | None = None

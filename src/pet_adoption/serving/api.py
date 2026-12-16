@@ -3,13 +3,16 @@
 O modelo é carregado uma vez, na inicialização, pela interface de inferência:
 se ele não carrega, a API não sobe. Cada resposta diz a versão do modelo e a
 do pacote que a calcularam. Cada requisição recebe um identificador, devolvido
-no cabeçalho `X-Request-ID` e presente em todos os registros dela.
+no cabeçalho `X-Request-ID` e presente em todos os registros dela. Com o
+receptor das métricas na configuração, a API mede as requisições e as predições
+e as envia a ele.
 """
 
 __all__ = [
     "REQUEST_ID_HEADER",
     "create_app",
     "get_model",
+    "get_metrics",
     "to_frame",
     "decide",
     "predict",
@@ -22,10 +25,10 @@ __all__ = [
 
 import re
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, MutableMapping
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated, TypedDict
+from typing import Annotated, Any, TypedDict
 from uuid import uuid4
 
 import numpy as np
@@ -35,12 +38,18 @@ import uvicorn
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from numpy.typing import NDArray
+from opentelemetry.sdk.metrics import MeterProvider
 
 from pet_adoption import __version__
 from pet_adoption.config import get_settings
 from pet_adoption.features.columns import INPUT_COLUMNS
 from pet_adoption.logs import configure_logging
 from pet_adoption.serving.inference import InferenceModel, load_inference_model
+from pet_adoption.serving.metrics import (
+    PredictionMetrics,
+    create_meter_provider,
+    measure_process,
+)
 from pet_adoption.serving.schemas import (
     BatchPrediction,
     BatchRequest,
@@ -56,6 +65,10 @@ REQUEST_ID_HEADER = "X-Request-ID"
 # hífen: o valor vai para os registros, e o cliente pode mandar qualquer coisa
 _VALID_REQUEST_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
 
+# as sondas são chamadas a cada poucos segundos: ficam fora da linha da
+# requisição nos registros e das métricas das requisições
+_PROBES = "/health/"
+
 _logger = structlog.get_logger(__name__)
 
 
@@ -63,13 +76,25 @@ class _State(TypedDict):
     """O estado da aplicação, entregue a cada requisição."""
 
     model: InferenceModel
+    metrics: PredictionMetrics
 
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[_State]:
-    """Carrega o modelo em produção antes de a API atender a primeira requisição."""
+    """Carrega o modelo em produção antes de a API atender a primeira requisição.
+
+    Enquanto ela está de pé, mede a memória e a CPU do processo; ao parar, envia
+    as métricas que ainda não foram enviadas.
+    """
     settings = get_settings().mlflow
-    yield {"model": load_inference_model(settings.tracking_uri, settings.model_name)}
+    model = load_inference_model(settings.tracking_uri, settings.model_name)
+    provider: MeterProvider | None = app.state.meter_provider
+    try:
+        with measure_process(provider):
+            yield {"model": model, "metrics": PredictionMetrics(provider)}
+    finally:
+        if provider is not None:
+            provider.shutdown()
 
 
 def get_model(request: Request) -> InferenceModel:
@@ -79,6 +104,15 @@ def get_model(request: Request) -> InferenceModel:
 
 
 Model = Annotated[InferenceModel, Depends(get_model)]
+
+
+def get_metrics(request: Request) -> PredictionMetrics:
+    """Entrega às rotas as métricas de domínio, criadas na inicialização."""
+    metrics: PredictionMetrics = request.state.metrics
+    return metrics
+
+
+Metrics = Annotated[PredictionMetrics, Depends(get_metrics)]
 
 router = APIRouter(prefix="/v1")
 # as sondas são da infraestrutura: fora da versão do contrato e da documentação
@@ -115,11 +149,13 @@ def decide(probabilities: NDArray[np.float64]) -> list[bool]:
 
 
 @router.post("/predict")
-def predict(listing: Listing, model: Model) -> Prediction:
+def predict(listing: Listing, model: Model, metrics: Metrics) -> Prediction:
     """Estima a probabilidade de o pet do anúncio ser adotado em até 30 dias."""
     probabilities = model.predict_proba(to_frame([listing]))
+    predictions = decide(probabilities)
+    metrics.record(probabilities, predictions, model.version)
     (probability,) = probabilities
-    (prediction,) = decide(probabilities)
+    (prediction,) = predictions
     return Prediction(
         probability=probability,
         prediction=prediction,
@@ -129,12 +165,16 @@ def predict(listing: Listing, model: Model) -> Prediction:
 
 
 @router.post("/predict/batch")
-def predict_batch(batch: BatchRequest, model: Model) -> BatchPrediction:
+def predict_batch(
+    batch: BatchRequest, model: Model, metrics: Metrics
+) -> BatchPrediction:
     """Estima a probabilidade de adoção em até 30 dias de cada anúncio do lote."""
     probabilities = model.predict_proba(to_frame(batch.listings))
+    predictions = decide(probabilities)
+    metrics.record(probabilities, predictions, model.version)
     return BatchPrediction(
         probabilities=probabilities.tolist(),
-        predictions=decide(probabilities),
+        predictions=predictions,
         model_version=model.version,
         package_version=__version__,
     )
@@ -178,8 +218,7 @@ async def correlate(
             status_code=500,
         )
     response.headers[REQUEST_ID_HEADER] = request_id
-    # as sondas são chamadas a cada poucos segundos: sem a linha da requisição
-    if not request.url.path.startswith("/health/"):
+    if not request.url.path.startswith(_PROBES):
         _logger.info(
             "request_handled",
             method=request.method,
@@ -190,16 +229,27 @@ async def correlate(
     return response
 
 
-def create_app() -> FastAPI:
-    """Cria a API: configura os registros e monta as rotas e o middleware.
+def _is_probe(scope: MutableMapping[str, Any]) -> bool:
+    """Diz se a requisição é de uma sonda, que fica fora das métricas."""
+    return str(scope["path"]).startswith(_PROBES)
+
+
+def create_app(meter_provider: MeterProvider | None = None) -> FastAPI:
+    """Cria a API: configura os registros e as métricas e monta as rotas.
 
     O servidor chama esta função ao iniciar (a fábrica da aplicação), e por
     isso os registros dele já saem no formato do projeto.
 
+    Args:
+        meter_provider: o provedor das métricas; sem ele, o da configuração,
+            que só existe com o receptor das métricas.
+
     Returns:
         A aplicação, que carrega o modelo na inicialização.
     """
-    configure_logging(get_settings().logging)
+    settings = get_settings()
+    configure_logging(settings.logging)
+    provider = meter_provider or create_meter_provider(settings.telemetry)
     app = FastAPI(
         title="pet-adoption",
         description=(
@@ -208,7 +258,17 @@ def create_app() -> FastAPI:
         ),
         version=__version__,
         lifespan=_lifespan,
+        # só as métricas: os registros já têm o identificador da requisição, e
+        # o projeto não guarda rastros
+        telemetry={
+            "meter_provider": provider,
+            "metrics": provider is not None,
+            "tracing": False,
+            "logs": False,
+            "exclude": _is_probe,
+        },
     )
+    app.state.meter_provider = provider
     app.include_router(router)
     app.include_router(health)
     app.middleware("http")(correlate)

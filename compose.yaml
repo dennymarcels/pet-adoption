@@ -1,6 +1,6 @@
 # O ambiente local do pet-adoption: o servidor do MLflow, a API, o Gerador de
-# Anúncios e o servidor do Prefect, cada um num container, na rede do projeto.
-# Sobe com `just up`.
+# Anúncios, o servidor do Prefect e o Prometheus, cada um num container, na rede
+# do projeto. Sobe com `just up`.
 name: pet-adoption
 
 # os registros que o Docker guarda de cada container, com limite: sem ele, o
@@ -65,6 +65,9 @@ services:
       # poucas novas tentativas de uma requisição ao MLflow, como no justfile
       MLFLOW_HTTP_REQUEST_MAX_RETRIES: "2"
       MLFLOW_HTTP_REQUEST_TIMEOUT: "10"
+      # as métricas, enviadas ao receptor OTLP do Prometheus, no perfil obs: sem
+      # ele, a API funciona igual e registra um erro a cada envio que falha
+      PET_ADOPTION_TELEMETRY__ENDPOINT: http://prometheus:9090/api/v1/otlp/v1/metrics
     # os registros em arquivo sobrevivem à troca do container
     volumes:
       - logs:/app/logs
@@ -121,8 +124,26 @@ services:
       start_period: 30s
     logging: *logging
 
+  prometheus:
+    build:
+      context: .
+      dockerfile: docker/prometheus.Dockerfile
+    image: pet-adoption-prometheus
+    profiles: [obs]
+    # as séries no volume: sobrevivem à troca do container
+    volumes:
+      - prometheus:/prometheus
+    ports:
+      - 127.0.0.1:9090:9090
+    healthcheck:
+      test: [CMD, wget, --quiet, --spider, http://127.0.0.1:9090/-/ready]
+      start_period: 30s
+    logging: *logging
+
 volumes:
   # os arquivos dos registros da API
   logs:
   # o banco do servidor do Prefect
   prefect:
+  # as séries do Prometheus
+  prometheus:
