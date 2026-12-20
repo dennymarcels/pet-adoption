@@ -10,7 +10,7 @@ uv run pre-commit install
 
 ## Organização do repositório
 
-- `src/pet_adoption/`: o pacote, onde ficam as regras e os cálculos; a interface pública, a de inferência, fica em `serving/` e é a única listada no `__all__` do pacote; a API de predição fica ao lado dela, em `serving/api.py`, com o contrato em `serving/schemas.py`.
+- `src/pet_adoption/`: o pacote, onde ficam as regras e os cálculos; a interface pública, a de inferência, fica em `serving/` e é a única listada no `__all__` do pacote; a API de predição fica ao lado dela, em `serving/api.py`, com o contrato em `serving/schemas.py`; o monitoramento do modelo, a começar pelo registro das predições, fica em `monitoring/`.
 - `app/`: o Gerador de Anúncios, a interface web, fora do pacote: a página (`listing_generator.py`), o cliente da API, o anúncio e a configuração dela; a do servidor do Streamlit fica em `.streamlit/config.toml`.
 - `configs/`: a configuração versionada: `base.yaml`, com os caminhos, os registros e o servidor do MLflow; os experimentos de treino, em `experiments/`; a regra de seleção entre modelos, em `selection.yaml`; a busca de hiperparâmetros, em `tuning.yaml`; e a do Gerador de Anúncios, em `listing_generator.yaml`, com o modelo de texto do anúncio, `listing_template.j2`.
 - `notebooks/`: o notebook de prova de conceito, que deu origem ao projeto.
@@ -20,8 +20,8 @@ uv run pre-commit install
 - `pipelines/`: os fluxos do Prefect, que orquestram o pipeline, fora do pacote: só chamam os comandos do projeto.
 - `tests/`: os testes automatizados.
 - `docker/`: os Dockerfiles das imagens de container (a API, o Gerador de Anúncios, os treinos, com o começo de cada um, `run-flow.sh`, o Prometheus, o Grafana e o node_exporter da produção), construídas a partir da raiz do repositório (o Prometheus e o Grafana com a configuração de `monitoring/`); o `.dockerignore`, na raiz, lista o que pode entrar nelas.
-- `monitoring/`: a configuração da observabilidade, que vai para as imagens dela: a do Prometheus, em `prometheus/`, e a do Grafana, em `grafana/`, com a fonte de dados e os alertas em `provisioning/` e o painel em `dashboards/`.
-- `compose.yaml` e `compose.override.yaml`: o ambiente local com o Docker Compose, a base e o arquivo do desenvolvimento.
+- `monitoring/`: a configuração da observabilidade (não confundir com o monitoramento do modelo, em `src/pet_adoption/monitoring/`), que vai para as imagens dela: a do Prometheus, em `prometheus/`, e a do Grafana, em `grafana/`, com a fonte de dados e os alertas em `provisioning/` e o painel em `dashboards/`.
+- `compose.yaml` e `compose.override.yaml`: o ambiente local com o Docker Compose, a base e o arquivo do desenvolvimento; o banco das predições é o serviço `postgres`.
 - `infra/terraform/`: a infraestrutura de produção no Google Cloud, declarada no Terraform: os módulos, em `modules/`, cada um com os testes de plano, e a produção, em `environments/production/`; a VM da observabilidade sobe os containers pelo `cloud-init` e pelo script do módulo `observability`.
 - `infra/configure.sh`: a configuração da aplicação na nuvem, depois do `apply`: os usuários do MLflow, o token do GitHub e o *work pool* do Prefect.
 - `prefect.yaml`: a implantação do fluxo de treino no Prefect da nuvem, com a agenda e o gatilho.

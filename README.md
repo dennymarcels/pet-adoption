@@ -66,7 +66,7 @@ curl -X POST http://127.0.0.1:8000/v1/predict \
        "sexo": "Macho", "idade_meses": 4, "quantidade": 1}'
 ```
 
-A rota `POST /v1/predict/batch` recebe um lote de até 100 anúncios, no campo `listings`, e devolve as probabilidades e as predições, na ordem deles. O anúncio é validado antes do modelo, com as categorias e os limites do domínio, em `src/pet_adoption/serving/schemas.py`: um valor fora deles, ou um campo que o contrato não conhece, é recusado com o código 422, que diz o campo e o motivo. O modelo é carregado uma vez, quando a API sobe: sem o `@champion`, ela não sobe. A opção `--reload` (`uv run pet-adoption serve --reload`) reinicia a API quando o código muda, no desenvolvimento.
+A rota `POST /v1/predict/batch` recebe um lote de até 100 anúncios, no campo `listings`, e devolve as probabilidades e as predições, na ordem deles. A predição de um anúncio publicado leva o identificador dele, o `id_pet`: no parâmetro da consulta, em `/v1/predict?id_pet=P23000`, e, no lote, no campo `id_pets`, um por anúncio, na mesma ordem; com ele, a API registra a predição para o monitoramento (seção "Monitoramento do modelo"). Sem ele, como nas simulações do Gerador de Anúncios, a predição não é registrada. O anúncio é validado antes do modelo, com as categorias e os limites do domínio, em `src/pet_adoption/serving/schemas.py`: um valor fora deles, ou um campo que o contrato não conhece, é recusado com o código 422, que diz o campo e o motivo. O modelo é carregado uma vez, quando a API sobe: sem o `@champion`, ela não sobe. A opção `--reload` (`uv run pet-adoption serve --reload`) reinicia a API quando o código muda, no desenvolvimento.
 
 As sondas de saúde ficam fora da versão do contrato e da documentação: `GET /health/live` responde enquanto o processo atende, e `GET /health/ready`, quando o modelo está carregado, com a versão dele, ou com o código 503, quando não está. Cada requisição recebe um identificador, devolvido no cabeçalho `X-Request-ID` da resposta e presente em todos os registros dela, com uma linha por requisição (o método, o caminho, o código e a duração); quem chama pode mandar o próprio identificador no mesmo cabeçalho, com até 64 letras, números e hífens. Um erro inesperado é registrado com o identificador e respondido com o código 500, sem os detalhes internos.
 
@@ -108,13 +108,13 @@ No container, a página atende na rede dele, pela variável `STREAMLIT_SERVER_AD
 
 ## Ambiente local com o Docker Compose
 
-O servidor do MLflow, a API e o Gerador de Anúncios sobem juntos, cada um num container, pelo [Docker Compose](https://docs.docker.com/compose/), descritos no `compose.yaml`. Copie o `.env.example` para `.env` (seção "Configuração"): a variável `COMPOSE_PROFILES` diz os perfis que sobem, `app` (a API e o Gerador de Anúncios), `mlops` (o servidor do MLflow), `orch` (o servidor do Prefect, seção "Orquestração") e `obs` (o Prometheus e o Grafana, seção "Observabilidade"). Depois:
+O servidor do MLflow, a API e o Gerador de Anúncios sobem juntos, cada um num container, pelo [Docker Compose](https://docs.docker.com/compose/), descritos no `compose.yaml`. Copie o `.env.example` para `.env` (seção "Configuração"): a variável `COMPOSE_PROFILES` diz os perfis que sobem, `app` (a API, o banco das predições e o Gerador de Anúncios), `mlops` (o servidor do MLflow), `orch` (o servidor do Prefect, seção "Orquestração") e `obs` (o Prometheus e o Grafana, seção "Observabilidade"). Depois:
 
 ```bash
 uv run just up
 ```
 
-A receita constrói as imagens, sobe os containers e espera cada um ficar saudável, na ordem: o servidor do MLflow, a API, que carrega o modelo dele, e o Gerador de Anúncios, que monta o formulário com o contrato da API. As páginas ficam em http://127.0.0.1:5000 (o MLflow), http://127.0.0.1:8000/docs (a API) e http://127.0.0.1:8501 (o Gerador de Anúncios), só nesta máquina. Na rede do Compose, cada serviço encontra o outro pelo nome: a API chama `http://mlflow:5000`, e a página, `http://api:8000`. O servidor do MLflow usa o registro da raiz do repositório, o `mlflow.db` e o `mlartifacts/`; o treino, a promoção e os testes continuam nesta máquina, com o uv, e chegam a ele em `127.0.0.1:5000`.
+A receita constrói as imagens, sobe os containers e espera cada um ficar saudável, na ordem: o servidor do MLflow e o banco das predições, a API, que carrega o modelo e cria a tabela das predições, e o Gerador de Anúncios, que monta o formulário com o contrato da API. As páginas ficam em http://127.0.0.1:5000 (o MLflow), http://127.0.0.1:8000/docs (a API) e http://127.0.0.1:8501 (o Gerador de Anúncios), só nesta máquina. Na rede do Compose, cada serviço encontra o outro pelo nome: a API chama `http://mlflow:5000`, e a página, `http://api:8000`. O servidor do MLflow usa o registro da raiz do repositório, o `mlflow.db` e o `mlartifacts/`; o treino, a promoção e os testes continuam nesta máquina, com o uv, e chegam a ele em `127.0.0.1:5000`.
 
 Num registro vazio, como o de um clone novo, a API não sobe sem o `@champion`, e o `uv run just up` para nela, com o servidor do MLflow no ar: treine e promova o modelo (`uv run just train` e `uv run just promote`) e suba de novo, com `uv run just down` e `uv run just up`.
 
@@ -294,6 +294,18 @@ gcloud compute start-iap-tunnel pet-adoption-observability 3000 --local-host-por
 
 Com o túnel aberto, o Grafana da produção fica em http://localhost:3000, com o mesmo painel e os mesmos alertas do ambiente local; cada instância da API aparece separada, e as do canário trazem a versão nova no rótulo `service_version`. Só na produção, o painel mostra também a VM, e o alerta do disco dela, acima de 80% por 5 minutos, avisa antes de o Prometheus parar de gravar as séries; no ambiente local, sem o node_exporter, a linha da VM fica vazia, e o Prometheus marca o alvo `node` como fora do ar, sem outro efeito.
 
+## Monitoramento do modelo
+
+O monitoramento compara o que o modelo previu com o que aconteceu. O primeiro passo é o registro das predições: a API grava, antes de responder, cada predição que chega com o `id_pet` (o anúncio como ela o recebeu, a probabilidade, a decisão, a versão do modelo, a do pacote e o momento), na tabela `predicoes` de um banco Postgres. A gravação fica no módulo `src/pet_adoption/monitoring/predictions.py`, pelo [SQLAlchemy](https://docs.sqlalchemy.org/), e a API cria a tabela ao subir, se ela não existe.
+
+O endereço do banco fica no grupo `predictions` da configuração, vazio no `configs/base.yaml`: sem ele, a API não registra nada, como nos testes e no `uv run pet-adoption serve`. O endereço leva a senha, e por isso é um segredo: vem do `.env` ou do ambiente, na variável `PET_ADOPTION_PREDICTIONS__DATABASE_URL`. No ambiente local com o Docker Compose, o banco é o serviço `postgres`, no perfil `app`, com a imagem oficial na versão da produção e os dados no volume `postgres`; antes de subi-lo pela primeira vez, troque a senha no `.env` (`POSTGRES_PASSWORD`; o usuário é `pet_adoption`, e o banco, `predictions`). Para consultar as predições:
+
+```bash
+docker compose exec postgres psql --username=pet_adoption --dbname=predictions --command="SELECT id_pet, probabilidade, previsao, previsto_em FROM predicoes ORDER BY id DESC LIMIT 5"
+```
+
+A falha na gravação não derruba a predição: a API espera o banco até 2 segundos (`predictions.timeout`), na conexão e na gravação, responde mesmo assim, registra o erro uma vez e conta as predições perdidas na métrica `pet_adoption_predictions_unrecorded_total`. As decisões estão no [ADR 0025](docs/adr/0025-model-monitoring.md).
+
 ## Testes
 
 A suíte fica em `tests/`: testes de unidade em `tests/unit/`, de integração e de ponta a ponta em `tests/integration/`, os testes do modelo treinado em `tests/model/`, o teste de regressão, que compara o pipeline com as saídas do notebook, em `tests/characterization/`, os do Gerador de Anúncios em `tests/ui/`, com a página executada pelo testador do Streamlit e a API de verdade, e os do fluxo de treino em `tests/pipelines/`, com um servidor temporário do Prefect e os comandos substituídos. Rode tudo, com a medição da cobertura, com `uv run just test`; a suíte falha se a cobertura do pacote e da interface ficar abaixo do limite. No dia a dia, `uv run just test-fast` roda só os testes rápidos, sem a cobertura; um hook do pre-commit os roda antes de cada push. Os testes do modelo rodam depois do treino, sobre o candidato do registro e os anúncios preparados, com o servidor do MLflow ligado: `uv run just train`, que roda o pipeline, e, em seguida, `uv run just test-model`, que a receita `promote` também roda.
@@ -333,6 +345,12 @@ Os lotes vêm do gerador de `scripts/generate_batch.py`, que simula a chegada do
 
 ```bash
 uv run scripts/generate_batch.py --seed 7 --first-id 23000 --n 500
+```
+
+Com a opção `--api-url`, o lote da publicação (`--mode batch`) não é gravado: o gerador faz o papel da plataforma de adoção e publica os anúncios na API, em lotes de até 100, com o `id_pet`, e a API registra as predições. Os anúncios que o contrato da API recusa ficam de fora, como numa plataforma que valida o formulário. Com a mesma semente e o mesmo primeiro `id_pet`, o lote completo gerado depois traz os mesmos anúncios, com o alvo: é a chegada dos rótulos.
+
+```bash
+uv run scripts/generate_batch.py --seed 7 --first-id 23000 --n 500 --mode batch --api-url http://127.0.0.1:8000
 ```
 
 ## Rastreamento

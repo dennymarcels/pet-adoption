@@ -6,6 +6,7 @@ __all__ = [
     "MlflowSettings",
     "ServingSettings",
     "TelemetrySettings",
+    "PredictionsSettings",
     "Settings",
     "get_settings",
     "DummySettings",
@@ -134,6 +135,18 @@ class TelemetrySettings(BaseModel):
     export_interval: float = Field(gt=0)
 
 
+class PredictionsSettings(BaseModel):
+    """O registro das predições, obrigatório: vem de `configs/base.yaml`."""
+
+    # o endereço do banco das predições, como postgresql+psycopg://...: um
+    # segredo, porque leva a senha, lido do .env ou do ambiente; sem ele (null),
+    # a API não registra nada
+    database_url: SecretStr | None
+    # os segundos que a API espera o banco, na conexão e em cada gravação: o
+    # banco lento não segura a predição
+    timeout: float = Field(gt=0)
+
+
 class Settings(BaseSettings):
     """Configuração do `pet-adoption`.
 
@@ -154,6 +167,7 @@ class Settings(BaseSettings):
     mlflow: MlflowSettings
     serving: ServingSettings
     telemetry: TelemetrySettings
+    predictions: PredictionsSettings
     # Chave de acesso à API de predição: um segredo, lido do .env ou do ambiente,
     # nunca do arquivo versionado. Reservada para a API, ainda não usada.
     api_key: SecretStr | None = None

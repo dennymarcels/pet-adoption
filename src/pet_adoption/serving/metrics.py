@@ -98,6 +98,9 @@ def measure_process(provider: BaseMeterProvider | None) -> Iterator[None]:
 class PredictionMetrics:
     """As métricas de domínio: a probabilidade prevista e a decisão de cada anúncio.
 
+    Conta também as predições que o registro das predições não gravou: a
+    predição sai mesmo assim, e a perda aparece nas métricas.
+
     As 2 levam a versão do modelo, que separa o canário da versão estável; o
     anúncio nunca vira atributo, para que o número de séries não cresça com os
     anúncios.
@@ -121,6 +124,11 @@ class PredictionMetrics:
             unit="{prediction}",
             description="As predições, pela decisão de adoção em até 30 dias.",
         )
+        self._unrecorded = meter.create_counter(
+            "pet_adoption.predictions.unrecorded",
+            unit="{prediction}",
+            description="As predições que o registro das predições não gravou.",
+        )
 
     def record(
         self,
@@ -142,3 +150,12 @@ class PredictionMetrics:
             self._predictions.add(
                 1, {"model.version": model_version, "adopted": adopted}
             )
+
+    def record_unrecorded(self, count: int, model_version: str) -> None:
+        """Conta as predições de uma requisição que o registro não gravou.
+
+        Args:
+            count: quantas predições se perderam.
+            model_version: a versão do modelo que as calculou.
+        """
+        self._unrecorded.add(count, {"model.version": model_version})

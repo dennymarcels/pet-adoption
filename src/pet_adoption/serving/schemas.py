@@ -8,6 +8,7 @@ inglês, como os nomes do código.
 
 __all__ = [
     "MAX_BATCH_SIZE",
+    "PetId",
     "Listing",
     "BatchRequest",
     "Prediction",
@@ -35,6 +36,10 @@ MAX_BATCH_SIZE = 100  # anúncios por requisição: protege a memória e o tempo
 
 # um texto obrigatório: sem os espaços das pontas, com ao menos 1 caractere
 RequiredText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+# o identificador do anúncio publicado, o id_pet da plataforma: curto, só com
+# letras, números, hífen e sublinhado, porque vai para o banco das predições
+PetId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
 
 
 class Listing(BaseModel):
@@ -100,11 +105,32 @@ class Listing(BaseModel):
 
 
 class BatchRequest(BaseModel):
-    """Um lote de anúncios, previstos numa só requisição."""
+    """Um lote de anúncios, previstos numa só requisição.
+
+    Os identificadores, opcionais, são os dos anúncios publicados, na mesma
+    ordem: com eles, as predições são registradas para o monitoramento.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     listings: list[Listing] = Field(min_length=1, max_length=MAX_BATCH_SIZE)
+    id_pets: list[PetId] | None = Field(
+        default=None,
+        description=(
+            "O identificador de cada anúncio publicado, na ordem dos anúncios: "
+            "com ele, as predições são registradas para o monitoramento."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def one_id_per_listing(self) -> Self:
+        """Os identificadores, quando vêm, são um por anúncio."""
+        if self.id_pets is not None and len(self.id_pets) != len(self.listings):
+            raise ValueError(
+                f"{len(self.id_pets)} identificadores para "
+                f"{len(self.listings)} anúncios: envie um por anúncio"
+            )
+        return self
 
 
 class Prediction(BaseModel):

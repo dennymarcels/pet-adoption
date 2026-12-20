@@ -5,7 +5,9 @@ se ele não carrega, a API não sobe. Cada resposta diz a versão do modelo e a
 do pacote que a calcularam. Cada requisição recebe um identificador, devolvido
 no cabeçalho `X-Request-ID` e presente em todos os registros dela. Com o
 receptor das métricas na configuração, a API mede as requisições e as predições
-e as envia a ele.
+e as envia a ele. Com o banco das predições na configuração, a API grava as
+predições dos anúncios publicados, os que chegam com o identificador, antes de
+responder; a falha na gravação não derruba a predição.
 """
 
 __all__ = [
@@ -13,6 +15,7 @@ __all__ = [
     "create_app",
     "get_model",
     "get_metrics",
+    "get_prediction_log",
     "to_frame",
     "decide",
     "predict",
@@ -35,15 +38,25 @@ import numpy as np
 import pandas as pd
 import structlog
 import uvicorn
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
+from fastapi import (
+    APIRouter,
+    Depends,
+    FastAPI,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+)
 from fastapi.responses import JSONResponse
 from numpy.typing import NDArray
 from opentelemetry.sdk.metrics import MeterProvider
+from sqlalchemy.exc import SQLAlchemyError
 
 from pet_adoption import __version__
 from pet_adoption.config import get_settings
 from pet_adoption.features.columns import INPUT_COLUMNS
 from pet_adoption.logs import configure_logging
+from pet_adoption.monitoring.predictions import PredictionLog, create_prediction_log
 from pet_adoption.serving.inference import InferenceModel, load_inference_model
 from pet_adoption.serving.metrics import (
     PredictionMetrics,
@@ -55,6 +68,7 @@ from pet_adoption.serving.schemas import (
     BatchRequest,
     Listing,
     Liveness,
+    PetId,
     Prediction,
     Readiness,
 )
@@ -77,24 +91,41 @@ class _State(TypedDict):
 
     model: InferenceModel
     metrics: PredictionMetrics
+    prediction_log: PredictionLog | None
 
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[_State]:
     """Carrega o modelo em produção antes de a API atender a primeira requisição.
 
+    Com o banco das predições na configuração, cria a tabela, se ela não existe:
+    sem o banco, a API sobe mesmo assim, e cada gravação que falhar é contada.
     Enquanto ela está de pé, mede a memória e a CPU do processo; ao parar, envia
-    as métricas que ainda não foram enviadas.
+    as métricas que ainda não foram enviadas e fecha as conexões com o banco.
     """
-    settings = get_settings().mlflow
-    model = load_inference_model(settings.tracking_uri, settings.model_name)
+    settings = get_settings()
+    model = load_inference_model(
+        settings.mlflow.tracking_uri, settings.mlflow.model_name
+    )
     provider: MeterProvider | None = app.state.meter_provider
+    prediction_log = create_prediction_log(settings.predictions)
+    if prediction_log is not None:
+        try:
+            prediction_log.create_table()
+        except SQLAlchemyError:
+            _logger.exception("prediction_table_not_created")
     try:
         with measure_process(provider):
-            yield {"model": model, "metrics": PredictionMetrics(provider)}
+            yield {
+                "model": model,
+                "metrics": PredictionMetrics(provider),
+                "prediction_log": prediction_log,
+            }
     finally:
         if provider is not None:
             provider.shutdown()
+        if prediction_log is not None:
+            prediction_log.dispose()
 
 
 def get_model(request: Request) -> InferenceModel:
@@ -113,6 +144,15 @@ def get_metrics(request: Request) -> PredictionMetrics:
 
 
 Metrics = Annotated[PredictionMetrics, Depends(get_metrics)]
+
+
+def get_prediction_log(request: Request) -> PredictionLog | None:
+    """Entrega às rotas o registro das predições, ou `None` sem o banco."""
+    prediction_log: PredictionLog | None = request.state.prediction_log
+    return prediction_log
+
+
+Log = Annotated[PredictionLog | None, Depends(get_prediction_log)]
 
 router = APIRouter(prefix="/v1")
 # as sondas são da infraestrutura: fora da versão do contrato e da documentação
@@ -148,12 +188,60 @@ def decide(probabilities: NDArray[np.float64]) -> list[bool]:
     return predictions
 
 
+def _log_predictions(
+    prediction_log: PredictionLog | None,
+    metrics: PredictionMetrics,
+    id_pets: list[str] | None,
+    listings: pd.DataFrame,
+    probabilities: NDArray[np.float64],
+    predictions: list[bool],
+    version: str,
+) -> None:
+    """Grava as predições dos anúncios publicados, sem derrubar a resposta.
+
+    Sem o banco ou sem os identificadores (uma simulação, como as do Gerador de
+    Anúncios), nada é gravado. A falha é registrada uma vez, com o erro, e as
+    predições perdidas entram nas métricas.
+    """
+    if prediction_log is None or id_pets is None:
+        return
+    try:
+        prediction_log.record(id_pets, listings, probabilities, predictions, version)
+    except SQLAlchemyError:
+        _logger.exception("predictions_not_recorded", count=len(id_pets))
+        metrics.record_unrecorded(len(id_pets), version)
+
+
 @router.post("/predict")
-def predict(listing: Listing, model: Model, metrics: Metrics) -> Prediction:
+def predict(
+    listing: Listing,
+    model: Model,
+    metrics: Metrics,
+    prediction_log: Log,
+    id_pet: Annotated[
+        PetId | None,
+        Query(
+            description=(
+                "O identificador do anúncio publicado: com ele, a predição é "
+                "registrada para o monitoramento."
+            )
+        ),
+    ] = None,
+) -> Prediction:
     """Estima a probabilidade de o pet do anúncio ser adotado em até 30 dias."""
-    probabilities = model.predict_proba(to_frame([listing]))
+    listings = to_frame([listing])
+    probabilities = model.predict_proba(listings)
     predictions = decide(probabilities)
     metrics.record(probabilities, predictions, model.version)
+    _log_predictions(
+        prediction_log,
+        metrics,
+        [id_pet] if id_pet else None,
+        listings,
+        probabilities,
+        predictions,
+        model.version,
+    )
     (probability,) = probabilities
     (prediction,) = predictions
     return Prediction(
@@ -166,12 +254,22 @@ def predict(listing: Listing, model: Model, metrics: Metrics) -> Prediction:
 
 @router.post("/predict/batch")
 def predict_batch(
-    batch: BatchRequest, model: Model, metrics: Metrics
+    batch: BatchRequest, model: Model, metrics: Metrics, prediction_log: Log
 ) -> BatchPrediction:
     """Estima a probabilidade de adoção em até 30 dias de cada anúncio do lote."""
-    probabilities = model.predict_proba(to_frame(batch.listings))
+    listings = to_frame(batch.listings)
+    probabilities = model.predict_proba(listings)
     predictions = decide(probabilities)
     metrics.record(probabilities, predictions, model.version)
+    _log_predictions(
+        prediction_log,
+        metrics,
+        batch.id_pets,
+        listings,
+        probabilities,
+        predictions,
+        model.version,
+    )
     return BatchPrediction(
         probabilities=probabilities.tolist(),
         predictions=predictions,

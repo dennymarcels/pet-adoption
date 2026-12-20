@@ -29,6 +29,8 @@ pet-adoption = "pet_adoption.cli:app"
 serving = [
     "fastapi[opentelemetry]>=0.143.1",
     "opentelemetry-instrumentation-system-metrics>=0.66b1",
+    "psycopg[binary]>=3.3.6",
+    "sqlalchemy>=2.1.4",
     "uvicorn>=0.54.0",
 ]
 
