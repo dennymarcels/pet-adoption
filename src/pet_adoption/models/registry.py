@@ -2,6 +2,7 @@
 
 __all__ = [
     "REFERENCE_FILE",
+    "PROMOTED",
     "file_md5",
     "experiment_params",
     "log_evaluation",
@@ -51,6 +52,10 @@ _PACKAGE_VERSION_TAG = "package_version"
 # o artefato da execução com a referência do monitoramento: os anúncios de
 # treino, com a probabilidade que o modelo prevê para cada um
 REFERENCE_FILE = "reference.csv"
+
+# o trecho da saída do comando `promote` quando ele troca o `@champion`: o fluxo
+# de treino o procura, para medir a promoção
+PROMOTED = "promovida a @champion"
 
 # os aliases do ciclo de vida: o candidato, registrado a cada avaliação, e o
 # modelo em produção, que só muda pela promoção

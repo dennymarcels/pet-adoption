@@ -438,13 +438,288 @@
       ]
     },
     {
+      "id": 16,
+      "type": "row",
+      "title": "Os fluxos: o treino e o monitoramento",
+      "gridPos": {
+        "x": 0,
+        "y": 35,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 17,
+      "type": "stat",
+      "title": "Tempo desde o último sucesso, por fluxo",
+      "description": "Os fluxos rodam em lote: o que mostra se eles continuam rodando é o tempo desde o último sucesso. O monitoramento roda toda semana; o treino, só quando o monitoramento pede.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 691200
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "time() - max by (flow) (last_over_time(pet_adoption_flow_last_success_seconds{job=\"pet-adoption-pipelines\"}[14d]))",
+          "legendFormat": "{{flow}}"
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "type": "bargauge",
+      "title": "Execuções no período, por fluxo e resultado",
+      "description": "Cada execução envia as métricas uma vez, no fim, com uma instância própria: as séries no período são as execuções.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 36,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "count by (flow, result) (last_over_time(pet_adoption_flow_runs_total{job=\"pet-adoption-pipelines\"}[$__range]))",
+          "legendFormat": "{{flow}}: {{result}}",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "type": "timeseries",
+      "title": "Pico da memória por execução",
+      "description": "O fluxo mais o maior comando que ele rodou, para comparar com o limite do Cloud Run Job, 4 GiB.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 36,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": {
+            "drawStyle": "points",
+            "pointSize": 8
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "max by (flow) (pet_adoption_flow_memory_peak_bytes{job=\"pet-adoption-pipelines\"})",
+          "legendFormat": "{{flow}}"
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "type": "timeseries",
+      "title": "Duração por execução",
+      "description": "A duração de cada execução, com o resultado.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 44,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "drawStyle": "points",
+            "pointSize": 8
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "max by (flow, result) (pet_adoption_flow_duration_seconds_sum{job=\"pet-adoption-pipelines\"})",
+          "legendFormat": "{{flow}}: {{result}}"
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "type": "timeseries",
+      "title": "A quarentena e a promoção de cada treino",
+      "description": "A proporção dos anúncios na quarentena e a promoção (1, o treino trocou o @champion; 0, não trocou): o que a revisão do pull request dos dados via.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 44,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "drawStyle": "points",
+            "pointSize": 8
+          },
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "max(pet_adoption_train_quarantine_share{job=\"pet-adoption-pipelines\"})",
+          "legendFormat": "quarentena"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "B",
+          "expr": "min(pet_adoption_train_promoted{job=\"pet-adoption-pipelines\"})",
+          "legendFormat": "promoção"
+        }
+      ]
+    },
+    {
       "id": 12,
       "type": "row",
       "title": "A VM da observabilidade (só na produção)",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 35,
+        "y": 52,
         "w": 24,
         "h": 1
       },
@@ -461,7 +736,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 36,
+        "y": 53,
         "w": 8,
         "h": 8
       },
@@ -515,7 +790,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 36,
+        "y": 53,
         "w": 8,
         "h": 8
       },
@@ -561,7 +836,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 36,
+        "y": 53,
         "w": 8,
         "h": 8
       },

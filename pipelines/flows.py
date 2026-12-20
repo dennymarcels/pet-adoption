@@ -51,7 +51,9 @@ from prefect.runtime import flow_run
 from prefect.tasks import exponential_backoff
 
 from pet_adoption.config import get_settings
+from pet_adoption.models.registry import PROMOTED
 from pet_adoption.monitoring import RETRAIN_REQUESTED
+from pipelines.telemetry import measure_flow, quarantine_share
 
 # as tarefas que falam com a rede (o MLflow, a zona de chegada na nuvem) tentam
 # de novo, com esperas que dobram (10, 20 e 40 s) e variam até a metade, para
@@ -60,11 +62,13 @@ _RETRIES = 3
 _RETRY_DELAYS = exponential_backoff(backoff_factor=10)
 _RETRY_JITTER = 0.5
 
-# o ambiente dos comandos, sem um terminal: os registros em JSON e o MLflow sem
-# as barras de progresso
+# o ambiente dos comandos, sem um terminal: os registros em JSON, o MLflow sem
+# as barras de progresso e os erros da CLI no formato do Python, e não no quadro
+# do Rich, com o código de cada chamada e milhares de linhas nos registros
 _COMMAND_ENV = {
     "PET_ADOPTION_LOGGING__FORMAT": "json",
     "MLFLOW_ENABLE_ARTIFACTS_PROGRESS_BAR": "false",
+    "TYPER_STANDARD_TRACEBACK": "1",
 }
 
 # a mensagem do commit dos dados, que é também o título do pull request
@@ -298,20 +302,24 @@ def train_pipeline(source: str | None = None, publish: bool = False) -> str:
     Returns:
         O resumo da execução.
     """
-    if publish:
-        pull_data()
-    ingestion = ingest(source)
-    train(pull=publish)
-    evaluate()
-    test_model()
-    promotion = promote()
-    summary = summarize(ingestion, promotion)
-    if publish:
-        push_data()
-        branch = commit_data()
-        if branch:
-            open_pull_request(branch, summary)
-    return summary
+    with measure_flow("train-pipeline") as run:
+        if publish:
+            pull_data()
+        ingestion = ingest(source)
+        train(pull=publish)
+        evaluate()
+        test_model()
+        promotion = promote()
+        summary = summarize(ingestion, promotion)
+        run.record_training(
+            quarantine_share(get_settings().paths), PROMOTED in promotion
+        )
+        if publish:
+            push_data()
+            branch = commit_data()
+            if branch:
+                open_pull_request(branch, summary)
+        return summary
 
 
 @task(
@@ -362,14 +370,15 @@ def monitor_pipeline(labels: str | None = None) -> bool:
     Returns:
         Se o retreino foi pedido.
     """
-    report = monitor(labels)
-    summarize_monitoring(report)
-    reasons = [
-        line for line in report.splitlines() if line.startswith(RETRAIN_REQUESTED)
-    ]
-    if reasons:
-        request_retraining(reasons[0])
-    return bool(reasons)
+    with measure_flow("monitor-pipeline"):
+        report = monitor(labels)
+        summarize_monitoring(report)
+        reasons = [
+            line for line in report.splitlines() if line.startswith(RETRAIN_REQUESTED)
+        ]
+        if reasons:
+            request_retraining(reasons[0])
+        return bool(reasons)
 
 
 if __name__ == "__main__":

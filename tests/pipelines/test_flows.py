@@ -6,7 +6,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from conftest import ListingFactory
+from conftest import ListingFactory, points
+from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from prefect import flow
 from prefect.exceptions import ParameterTypeError
 from prefect.testing.utilities import prefect_test_harness
@@ -40,10 +41,13 @@ def prefect_server() -> Iterator[None]:
 def quarantine(
     make_listings: ListingFactory, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """A quarentena da execução, com 2 anúncios recusados."""
+    """A quarentena da execução, com 2 anúncios recusados, e os 8 preparados."""
     path = tmp_path / "quarantine.csv"
     make_listings({}, {}).to_csv(path, index=False)
     monkeypatch.setenv("PET_ADOPTION_PATHS__QUARANTINE", str(path))
+    prepared = tmp_path / "prepared.csv"
+    make_listings(*[{}] * 8).to_csv(prepared, index=False)
+    monkeypatch.setenv("PET_ADOPTION_PATHS__PREPARED", str(prepared))
 
 
 @pytest.fixture
@@ -183,6 +187,26 @@ def test_without_new_data_there_is_no_pull_request(
     train_pipeline(publish=True)
 
     assert calls[-1] == ("git", "status", "--porcelain", "--untracked-files=no")
+
+
+def test_the_training_measures_the_quarantine_and_the_promotion(
+    monkeypatch: pytest.MonkeyPatch, flow_metrics: InMemoryMetricReader
+) -> None:
+    def fake_run(*command: str) -> str:
+        if command[1] == "promote":
+            return "Versão 2 promovida a @champion: não havia campeão."
+        return "ok"
+
+    monkeypatch.setattr(flows, "run_command", fake_run)
+
+    train_pipeline()
+
+    (quarantine,) = points(flow_metrics, "pet_adoption.train.quarantine_share")
+    assert quarantine.value == 0.2
+    (promoted,) = points(flow_metrics, "pet_adoption.train.promoted")
+    assert promoted.value == 1
+    (run,) = points(flow_metrics, "pet_adoption.flow.runs")
+    assert run.attributes == {"flow": "train-pipeline", "result": "success"}
 
 
 @pytest.fixture
