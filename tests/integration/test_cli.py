@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import mlflow
 import numpy as np
 import pandas as pd
 import pytest
@@ -19,7 +20,7 @@ from pet_adoption.config import ExperimentSettings, load_experiment
 from pet_adoption.data.extract import load_listings
 from pet_adoption.features.columns import INPUT_COLUMNS
 from pet_adoption.models.persist import load_model
-from pet_adoption.models.registry import Promotion, file_md5
+from pet_adoption.models.registry import REFERENCE_FILE, Promotion, file_md5
 
 pytestmark = pytest.mark.integration
 
@@ -107,6 +108,16 @@ def test_train_saves_a_model_that_evaluate_uses_and_logs(
     assert experiment is not None
     (run,) = client.search_runs([experiment.experiment_id])
     assert run.data.tags["model_md5"] == file_md5(model_path)
+    # a referência do monitoramento: os anúncios de treino, com a probabilidade
+    reference = pd.read_csv(
+        mlflow.artifacts.download_artifacts(
+            run_id=run.info.run_id,
+            artifact_path=REFERENCE_FILE,
+            tracking_uri=mlflow_uri,
+        )
+    )
+    assert list(reference.columns) == [*INPUT_COLUMNS, "probabilidade"]
+    assert reference["probabilidade"].between(0, 1).all()
 
 
 def test_train_uses_the_chosen_experiment(data_path: Path, tmp_path: Path) -> None:

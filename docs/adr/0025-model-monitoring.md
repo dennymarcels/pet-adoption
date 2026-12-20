@@ -3,11 +3,13 @@ status: aceita
 date: 2026-12-20
 ---
 
-# O monitoramento do modelo: o registro das predições
+# O monitoramento do modelo: o registro das predições e a comparação
 
 ## Contexto e problema
 
 As métricas da API (ADR 0024) dizem, em tempo real, o que o modelo está prevendo, mas não se ele está acertando: o alvo, a adoção em até 30 dias, só se conhece 30 dias depois da publicação, quando o lote completo dos anúncios chega com ele. Para medir a performance realizada e comparar o que a API recebe com o que o modelo viu no treino, o projeto precisa guardar cada predição com o identificador do anúncio, que a liga ao rótulo quando ele chegar. Onde guardar as predições, quais guardar e como a API grava sem que o registro atrase ou derrube a predição?
+
+Com as predições guardadas, falta compará-las: com o treino, para saber se a população mudou (o *drift*), e com os rótulos, para saber se o modelo continua acertando. Com que ferramenta, com que medidas e limiares, e onde guardar o histórico das comparações?
 
 ## Opções consideradas
 
@@ -15,6 +17,12 @@ As métricas da API (ADR 0024) dizem, em tempo real, o que o modelo está preven
 - O SQLite no ambiente local e o Postgres na nuvem, como o banco do MLflow.
 - Arquivos no bucket, um por lote de predições.
 - Os registros estruturados da API, uma linha JSON por predição.
+
+Para a comparação:
+
+- O Evidently, com o histórico no MLflow.
+- O NannyML, que estima a performance antes dos rótulos.
+- Os testes estatísticos escritos no projeto, com o SciPy.
 
 ## Decisão
 
@@ -27,6 +35,14 @@ O desenho:
 - **A falha do registro não derruba a predição:** a API responde, registra o erro uma vez e conta as predições perdidas na métrica `pet_adoption.predictions.unrecorded`. Sem o banco ao subir, ela sobe mesmo assim.
 - **Sem o endereço do banco, nada é registrado,** como sem o receptor das métricas: o endereço leva a senha e é um segredo, que vem do `.env` ou do ambiente, nunca do arquivo versionado.
 
+A comparação fica com o [Evidently](https://docs.evidentlyai.com/), um extra opcional do pacote (`monitoring`), fora da imagem da API: ele mede o *drift* de cada coluna e a performance de classificação, com os testes que decidem e um relatório em HTML, sem um servidor. O NannyML estimaria a performance antes dos rótulos, mas a estimativa supõe que a relação entre as colunas e o alvo não muda, justamente o que o monitoramento quer detectar; os testes próprios repetiriam o que a ferramenta já faz. O desenho:
+- **A referência é o treino que a API atenderia:** o `evaluate` grava na execução, como `reference.csv`, os anúncios de treino que o contrato da API aceita, com a probabilidade prevista pelo modelo. Os erros de cadastro que a limpeza do modelo conserta nunca chegam à API, e escondiam o *drift* na comparação. Um modelo avaliado antes do monitoramento não tem a referência, e o monitoramento pede o retreino, que a grava.
+- **As distâncias, e não os testes estatísticos:** a de Wasserstein nas colunas numéricas e na probabilidade, a de Jensen-Shannon nas categóricas, com o campo ausente como uma categoria. Com milhares de anúncios, um teste estatístico acusa qualquer diferença; a distância não muda com o tamanho da janela, e o limiar fica na escala dela.
+- **Só as predições do `@champion`:** as de outra versão foram feitas por outro modelo, com outra referência; ficam de fora e são contadas.
+- **O retreino pela proporção das colunas:** a evidência pede o retreino quando a proporção das colunas com *drift* chega ao limiar (`drift_share`), no geral ou num segmento (o porte e a espécie), quando a ROC AUC realizada cai mais que a perda tolerada (`max_roc_auc_drop`), ou quando a taxa de adoção realizada se afasta da probabilidade média prevista mais que a diferença tolerada (`max_calibration_gap`). A ROC AUC só mede a ordem dos anúncios: um *drift* de conceito que muda a proporção das adoções rápidas a deixa quase igual, e só a calibração o vê. A performance só decide no geral: dentro de um segmento, o atributo que o define não separa mais os anúncios, e a ROC AUC cai sem nada de errado; e a taxa de cada segmento varia o bastante, com o mínimo de rótulos, para que os segmentos juntos deem alarmes falsos. Abaixo do mínimo de anúncios (`min_listings`, `min_labeled`), nada é decidido. Os limiares foram calibrados com o gerador de lotes: nenhum alarme falso em 30 lotes sem *drift*, e o retreino a partir do *drift* em várias colunas juntas.
+- **As regras num arquivo versionado,** `configs/monitoring.yaml`, como a regra de seleção: elas mudam a decisão, e só mudam pelo pull request.
+- **O histórico no MLflow:** cada comparação é uma execução no experimento `pet-adoption-monitoring`, com as medidas de cada escopo como métricas, a decisão e a versão do modelo como tags, e os relatórios como artefatos. O MLflow já é o servidor do projeto; o painel do Evidently seria mais um serviço.
+
 ### Consequências
 
 - Bom: o mesmo banco e o mesmo código na máquina e na produção.
@@ -34,3 +50,7 @@ O desenho:
 - Bom: o banco fora do ar não derruba a API; a perda aparece nas métricas.
 - Ruim: cada predição registrada espera a gravação, alguns milissegundos a mais; com o banco inalcançável, até o tempo limite.
 - Ruim: um serviço a mais no ambiente local, e um banco, os usuários e os segredos a mais na nuvem.
+- Bom: o *drift* e a performance realizada com uma ferramenta só, fora da API, e o histórico no servidor que o projeto já tem.
+- Bom: a decisão de retreinar vem de regras versionadas, calibradas com lotes de *drift* conhecido.
+- Ruim: a performance só é medida 30 dias depois da publicação; e a calibração só vê a mudança da proporção no geral.
+- Ruim: o Evidently traz muitas dependências, e o extra pesa no ambiente dos treinos.

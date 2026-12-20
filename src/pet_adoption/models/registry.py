@@ -1,6 +1,7 @@
 """Rastreamento das avaliações, registro e promoção do modelo no MLflow."""
 
 __all__ = [
+    "REFERENCE_FILE",
     "file_md5",
     "experiment_params",
     "log_evaluation",
@@ -47,6 +48,10 @@ _EXAMPLE_ROWS = 3
 # leitura depende do código dos transformadores do pacote
 _PACKAGE_VERSION_TAG = "package_version"
 
+# o artefato da execução com a referência do monitoramento: os anúncios de
+# treino, com a probabilidade que o modelo prevê para cada um
+REFERENCE_FILE = "reference.csv"
+
 # os aliases do ciclo de vida: o candidato, registrado a cada avaliação, e o
 # modelo em produção, que só muda pela promoção
 _CHALLENGER = "challenger"
@@ -88,6 +93,7 @@ def log_evaluation(
     *,
     model_path: Path,
     data_path: Path,
+    reference: pd.DataFrame | None = None,
 ) -> str:
     """Registra uma avaliação do modelo como uma execução no MLflow.
 
@@ -96,7 +102,8 @@ def log_evaluation(
     hash dos dados brutos e o do modelo, que a ligam às versões do DVC. O
     modelo entra no registro como uma versão nova, com o alias `@challenger`
     e as tags do SHA-256 do arquivo guardado no servidor, conferido na
-    leitura, e da versão do pacote.
+    leitura, e da versão do pacote. Com a referência, ela vai para a execução,
+    como o artefato que o monitoramento compara com as predições.
 
     Args:
         settings: o endereço do servidor, o experimento e o modelo do MLflow.
@@ -106,6 +113,7 @@ def log_evaluation(
         model_path: caminho do modelo gravado pelo treino, com o experimento
             ao lado, na extensão `.yaml`.
         data_path: caminho dos dados brutos que deram origem ao treino.
+        reference: os anúncios de treino, com a probabilidade prevista.
 
     Returns:
         O identificador da execução no MLflow.
@@ -133,6 +141,11 @@ def log_evaluation(
             {"data_md5": file_md5(data_path), "model_md5": file_md5(model_path)}
         )
         mlflow.log_artifact(str(experiment_path))
+        if reference is not None:
+            with tempfile.TemporaryDirectory() as folder:
+                reference_path = Path(folder) / REFERENCE_FILE
+                reference.to_csv(reference_path, index=False)
+                mlflow.log_artifact(str(reference_path))
         model_info = mlflow.sklearn.log_model(
             model,
             name="model",
