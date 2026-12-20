@@ -46,7 +46,11 @@ train:
 pipeline source="":
     uv run python -m pipelines.flows {{source}}
 
-# Aplica a implantação do fluxo de treino (prefect.yaml) no Prefect da nuvem, com a agenda, o gatilho e a imagem dos treinos
+# Roda o fluxo de monitoramento na sua máquina, com o lote completo que chegou ou sem ele; precisa do Prefect, do MLflow e do banco das predições (just up)
+monitor labels="":
+    uv run python -m pipelines.flows monitor {{labels}}
+
+# Aplica as implantações dos fluxos (prefect.yaml) no Prefect da nuvem, com as agendas, os gatilhos e a imagem dos treinos
 deploy-flow image:
     PIPELINE_IMAGE={{image}} uv run prefect --no-prompt deploy --all
 

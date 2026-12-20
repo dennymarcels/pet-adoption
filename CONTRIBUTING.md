@@ -24,7 +24,7 @@ uv run pre-commit install
 - `compose.yaml` e `compose.override.yaml`: o ambiente local com o Docker Compose, a base e o arquivo do desenvolvimento; o banco das predições é o serviço `postgres`.
 - `infra/terraform/`: a infraestrutura de produção no Google Cloud, declarada no Terraform: os módulos, em `modules/`, cada um com os testes de plano, e a produção, em `environments/production/`; a VM da observabilidade sobe os containers pelo `cloud-init` e pelo script do módulo `observability`.
 - `infra/configure.sh`: a configuração da aplicação na nuvem, depois do `apply`: os usuários do MLflow, os usuários do banco das predições (pelo Job da migração, com o script `migrate.sh` do módulo `model-monitoring`), o token do GitHub e o *work pool* do Prefect.
-- `prefect.yaml`: a implantação do fluxo de treino no Prefect da nuvem, com a agenda e o gatilho.
+- `prefect.yaml`: as implantações dos fluxos de treino e de monitoramento no Prefect da nuvem, com a agenda e os gatilhos.
 - `scripts/`: o teste de fumaça do deploy e o gerador de lotes, que simula a chegada de anúncios novos.
 - `docs/adr/`: os registros de decisões de arquitetura.
 
@@ -41,7 +41,7 @@ O projeto segue o fluxo de trabalho GitHub Flow:
 
 Um defeito em produção segue o mesmo fluxo, sem atalho: primeiro o rollback, à mão, pelo comando do [README](README.md#produção); depois a correção, numa branch `fix/` a partir da `main`, com um teste que reproduz o defeito, que lança uma versão de correção e passa pelo mesmo canário.
 
-O treino de produção, no Prefect da nuvem, segue o mesmo fluxo: cada execução com anúncios novos abre um pull request dos dados, de uma branch `data/<execução>`, com o título `chore(data): anexa os anúncios novos e retreina o modelo` e o resumo da execução (a ingestão, a quarentena e a promoção). Ele só muda os ponteiros do DVC, o `dvc.lock` e o da extração; os dados já estão no remoto. Revise o resumo, examine a quarentena, se ela tiver anúncios, e integre o pull request por squash, com o CI verde. Depois, na sua máquina, traga os dados com a `main`:
+O treino de produção, no Prefect da nuvem, segue o mesmo fluxo: cada execução com anúncios novos abre um pull request dos dados, de uma branch `data/<execução>`, com o título `chore(data): anexa os anúncios novos e retreina o modelo` e o resumo da execução (a ingestão, a quarentena e a promoção). Ele só muda os ponteiros do DVC, o `dvc.lock` e o da extração; os dados já estão no remoto. O fluxo pede a integração automática, por squash: o GitHub integra o pull request sozinho quando a integração contínua passa, sem a revisão de uma pessoa, porque o treino só roda quando o monitoramento pede e a promoção segue a regra de seleção, depois dos testes do modelo. O resumo fica no pull request, para examinar a quarentena quando ela tiver anúncios. Depois, na sua máquina, traga os dados com a `main`:
 
 ```bash
 git switch main && git pull
