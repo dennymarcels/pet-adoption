@@ -350,3 +350,123 @@ def test_memory_of_the_api_process_is_measured(
 @pytest.mark.usefixtures("champion")
 def test_without_the_receiver_nothing_is_measured() -> None:
     assert create_app().state.meter_provider is None
+
+
+@pytest.fixture
+def database_url(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
+    """O banco das predições na configuração: um SQLite na pasta do teste."""
+    url = f"sqlite:///{tmp_path / 'predictions.db'}"
+    monkeypatch.setenv("PET_ADOPTION_PREDICTIONS__DATABASE_URL", url)
+    get_settings.cache_clear()
+    return url
+
+
+@pytest.fixture
+def logging_client(
+    champion: InferenceModel, database_url: str, reader: InMemoryMetricReader
+) -> Iterator[TestClient]:
+    """A API no ar, com o banco das predições e as métricas em memória."""
+    with TestClient(create_app(MeterProvider(metric_readers=[reader]))) as client:
+        yield client
+
+
+def recorded(database_url: str) -> pd.DataFrame:
+    """As predições gravadas no banco, na ordem."""
+    return pd.read_sql("SELECT * FROM predicoes ORDER BY id", database_url)
+
+
+def test_prediction_with_the_identifier_is_recorded(
+    logging_client: TestClient, database_url: str
+) -> None:
+    response = logging_client.post(
+        "/v1/predict", params={"id_pet": "P123"}, json=LISTING
+    )
+
+    (row,) = recorded(database_url).itertuples()
+    assert row.id_pet == "P123"
+    assert row.raca == LISTING["raca"]
+    assert row.probabilidade == response.json()["probability"]
+    assert bool(row.previsao) == response.json()["prediction"]
+    assert row.versao_modelo == "1"
+
+
+def test_prediction_without_the_identifier_is_not_recorded(
+    logging_client: TestClient, database_url: str
+) -> None:
+    logging_client.post("/v1/predict", json=LISTING)
+    logging_client.post("/v1/predict/batch", json={"listings": [LISTING] * 2})
+
+    assert recorded(database_url).empty
+
+
+def test_batch_with_the_identifiers_is_recorded_in_order(
+    logging_client: TestClient, database_url: str
+) -> None:
+    listings = [LISTING | {"porte": "Pequeno"}, LISTING | {"porte": "Grande"}]
+
+    response = logging_client.post(
+        "/v1/predict/batch", json={"listings": listings, "id_pets": ["P1", "P2"]}
+    )
+
+    rows = recorded(database_url)
+    assert rows["id_pet"].tolist() == ["P1", "P2"]
+    assert rows["porte"].tolist() == ["Pequeno", "Grande"]
+    assert rows["probabilidade"].tolist() == response.json()["probabilities"]
+
+
+@pytest.mark.parametrize(
+    "request_options",
+    [
+        {"url": "/v1/predict", "params": {"id_pet": "P1; DROP"}, "json": LISTING},
+        {"url": "/v1/predict/batch", "json": {"listings": [LISTING], "id_pets": []}},
+        {
+            "url": "/v1/predict/batch",
+            "json": {"listings": [LISTING], "id_pets": ["P1", "P2"]},
+        },
+    ],
+    ids=["invalid-identifier", "no-identifiers", "more-identifiers"],
+)
+def test_wrong_identifiers_are_rejected(
+    logging_client: TestClient, request_options: dict[str, Any]
+) -> None:
+    response = logging_client.post(**request_options)
+
+    assert response.status_code == 422
+
+
+def test_the_listing_contract_does_not_have_the_identifier(client: TestClient) -> None:
+    schemas = client.get("/openapi.json").json()["components"]["schemas"]
+
+    assert "id_pet" not in schemas["Listing"]["properties"]
+    assert "id_pets" in schemas["BatchRequest"]["properties"]
+
+
+@pytest.mark.usefixtures("champion")
+def test_unavailable_database_does_not_stop_the_prediction(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reader: InMemoryMetricReader
+) -> None:
+    # um banco numa pasta que não existe: a tabela não é criada, e cada gravação falha
+    missing = tmp_path / "nao-existe" / "predictions.db"
+    monkeypatch.setenv("PET_ADOPTION_PREDICTIONS__DATABASE_URL", f"sqlite:///{missing}")
+    get_settings.cache_clear()
+
+    # a aplicação configura os registros ao ser criada: a captura vem depois
+    app = create_app(MeterProvider(metric_readers=[reader]))
+    with capture_logs() as logs, TestClient(app) as client:
+        single = client.post("/v1/predict", params={"id_pet": "P1"}, json=LISTING)
+        batch = client.post(
+            "/v1/predict/batch",
+            json={"listings": [LISTING] * 2, "id_pets": ["P2", "P3"]},
+        )
+
+    assert (single.status_code, batch.status_code) == (200, 200)
+    failures = [log for log in logs if log["log_level"] == "error"]
+    assert [log["event"] for log in failures] == [
+        "prediction_table_not_created",
+        "predictions_not_recorded",
+        "predictions_not_recorded",
+    ]
+    lost = sum(
+        point.value for point in points(reader, "pet_adoption.predictions.unrecorded")
+    )
+    assert lost == 3

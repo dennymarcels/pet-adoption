@@ -1,6 +1,6 @@
-# O ambiente local do pet-adoption: o servidor do MLflow, a API, o Gerador de
-# Anúncios, o servidor do Prefect, o Prometheus e o Grafana, cada um num
-# container, na rede do projeto. Sobe com `just up`.
+# O ambiente local do pet-adoption: o servidor do MLflow, a API, o banco das
+# predições, o Gerador de Anúncios, o servidor do Prefect, o Prometheus e o
+# Grafana, cada um num container, na rede do projeto. Sobe com `just up`.
 name: pet-adoption
 
 # os registros que o Docker guarda de cada container, com limite: sem ele, o
@@ -68,15 +68,41 @@ services:
       # as métricas, enviadas ao receptor OTLP do Prometheus, no perfil obs: sem
       # ele, a API funciona igual e registra um erro a cada envio que falha
       PET_ADOPTION_TELEMETRY__ENDPOINT: http://prometheus:9090/api/v1/otlp/v1/metrics
+      # o banco das predições, pelo nome do serviço, com a senha do .env
+      PET_ADOPTION_PREDICTIONS__DATABASE_URL: postgresql+psycopg://pet_adoption:${POSTGRES_PASSWORD}@postgres:5432/predictions
     # os registros em arquivo sobrevivem à troca do container
     volumes:
       - logs:/app/logs
     ports:
       - 127.0.0.1:8000:8000
-    # a API carrega o modelo do registro ao subir: espera o servidor saudável
+    # a API carrega o modelo do registro e cria a tabela das predições ao subir:
+    # espera o servidor e o banco saudáveis
     depends_on:
       mlflow:
         condition: service_healthy
+      postgres:
+        condition: service_healthy
+    logging: *logging
+
+  postgres:
+    # a imagem oficial, na versão do Cloud SQL da produção: postgres:17.12
+    image: postgres:17.12@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a
+    profiles: [app]
+    # a senha, POSTGRES_PASSWORD, vem do .env; o usuário e o banco, daqui
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      POSTGRES_USER: pet_adoption
+      POSTGRES_DB: predictions
+    # o banco no volume: as predições sobrevivem à troca do container
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    ports:
+      - 127.0.0.1:5432:5432
+    healthcheck:
+      test: [CMD, pg_isready, --username=pet_adoption, --dbname=predictions]
+      start_period: 30s
     logging: *logging
 
   ui:
@@ -167,6 +193,8 @@ services:
 volumes:
   # os arquivos dos registros da API
   logs:
+  # o banco das predições
+  postgres:
   # o banco do servidor do Prefect
   prefect:
   # as séries do Prometheus

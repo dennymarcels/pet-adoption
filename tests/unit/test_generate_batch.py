@@ -1,13 +1,24 @@
 """Testes do gerador de lotes, que simula a chegada de anúncios novos."""
 
+import json
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import generate_batch
+import httpx2
 import pandas as pd
 import pytest
-from generate_batch import BATCH_ARRIVED, Mode, announce, app, generate, select_columns
+from generate_batch import (
+    BATCH_ARRIVED,
+    Mode,
+    Publication,
+    announce,
+    app,
+    generate,
+    publish,
+    select_columns,
+)
 from prefect.settings import PREFECT_API_URL, temporary_settings
 from typer.testing import CliRunner
 
@@ -163,3 +174,78 @@ def test_a_batch_without_the_target_is_not_announced(
 
 def test_without_the_orchestrator_nothing_is_announced() -> None:
     assert not announce("data/incoming/batch_23000.csv")
+
+
+@pytest.fixture
+def api_requests(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    """Os lotes que o gerador envia à API, respondidos por uma API falsa."""
+    sent: list[dict[str, Any]] = []
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        assert request.url.path == "/v1/predict/batch"
+        sent.append(json.loads(request.content))
+        return httpx2.Response(200, json={})
+
+    client = httpx2.Client
+    monkeypatch.setattr(
+        httpx2,
+        "Client",
+        lambda **options: client(transport=httpx2.MockTransport(answer), **options),
+    )
+    return sent
+
+
+def test_the_batch_is_published_in_chunks_with_the_identifiers(
+    api_requests: list[dict[str, Any]],
+) -> None:
+    listings = select_columns(
+        generate(250, seed=7, first_id=23000, dirt_multiplier=0), Mode.BATCH
+    )
+
+    with httpx2.Client(base_url="http://api") as client:
+        result = publish(listings, client)
+
+    assert result == Publication(published=250, refused=0, requests=3)
+    assert [len(batch["listings"]) for batch in api_requests] == [100, 100, 50]
+    assert api_requests[0]["id_pets"][:2] == ["P23000", "P23001"]
+    assert "id_pet" not in api_requests[0]["listings"][0]
+
+
+def test_listings_the_contract_refuses_are_not_published(
+    api_requests: list[dict[str, Any]],
+) -> None:
+    listings = select_columns(generate(10, seed=7, dirt_multiplier=0), Mode.BATCH)
+    listings.loc[[2, 5], "idade_meses"] = 999.0
+
+    with httpx2.Client(base_url="http://api") as client:
+        result = publish(listings, client)
+
+    assert result == Publication(published=8, refused=2, requests=1)
+    assert "P20002" not in api_requests[0]["id_pets"]
+
+
+def test_the_command_publishes_the_batch_without_writing_it(
+    api_requests: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setenv("PET_ADOPTION_PATHS__INCOMING", str(tmp_path / "incoming"))
+
+    result = CliRunner().invoke(
+        app,
+        ["--seed", "7", "--n", "20", "--mode", "batch", "--api-url", "http://api"],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "Anúncios publicados em http://api: 20, em 1 requisições." in result.output
+    assert not (tmp_path / "incoming").exists()
+
+
+def test_only_the_publication_batch_goes_to_the_api() -> None:
+    result = CliRunner().invoke(
+        app, ["--seed", "7", "--n", "5", "--api-url", "http://api"]
+    )
+
+    assert result.exit_code == 2
+    # o trecho sem os nomes das opções, que o Rich colore no GitHub Actions
+    assert "só o lote da publicação" in result.output

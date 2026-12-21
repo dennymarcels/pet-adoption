@@ -117,6 +117,23 @@ def test_invalid_metrics_receiver_is_rejected(monkeypatch: pytest.MonkeyPatch) -
         get_settings()
 
 
+def test_prediction_database_is_absent_by_default() -> None:
+    assert get_settings().predictions.database_url is None
+
+
+def test_prediction_database_comes_from_the_environment_as_a_secret(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    url = "postgresql+psycopg://pet_adoption:senha@postgres:5432/predictions"
+    monkeypatch.setenv("PET_ADOPTION_PREDICTIONS__DATABASE_URL", url)
+
+    database_url = get_settings().predictions.database_url
+
+    assert database_url is not None
+    assert database_url.get_secret_value() == url
+    assert "senha" not in str(get_settings().predictions)
+
+
 def test_invalid_value_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PET_ADOPTION_LOGGING__FORMAT", "xml")
     with pytest.raises(ValueError, match="logging.format"):

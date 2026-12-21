@@ -17,23 +17,42 @@ evento `pet-adoption.batch.arrived`, com o endereço do lote, quando o servidor
 do Prefect está configurado (`PREFECT_API_URL`): o gatilho da implantação roda o
 fluxo de treino com esse lote.
 
-Exemplo:
+Com a opção `--api-url`, o lote do modo `batch` não é gravado: o gerador faz o
+papel da plataforma de adoção e publica os anúncios na API de predição, com o
+`id_pet`, que registra as predições. Os anúncios que o contrato da API recusa
+não são publicados, como numa plataforma que valida o formulário.
+
+Exemplos:
     uv run scripts/generate_batch.py --seed 7 --first-id 23000 --n 500
+    uv run scripts/generate_batch.py --seed 7 --first-id 23000 --n 500 \
+        --mode batch --api-url http://127.0.0.1:8000
 """
 
-__all__ = ["BATCH_ARRIVED", "Mode", "generate", "select_columns", "announce", "app"]
+__all__ = [
+    "BATCH_ARRIVED",
+    "Mode",
+    "Publication",
+    "generate",
+    "select_columns",
+    "announce",
+    "publish",
+    "app",
+]
 
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any, NamedTuple, cast
 
+import httpx2
 import numpy as np
 import pandas as pd
 import typer
 from prefect.events import emit_event
 from prefect.settings import PREFECT_API_URL
+from pydantic import ValidationError
 
 from pet_adoption.config import get_settings
+from pet_adoption.serving.schemas import MAX_BATCH_SIZE, Listing
 
 # o evento que o gatilho da implantação espera (prefect.yaml)
 BATCH_ARRIVED = "pet-adoption.batch.arrived"
@@ -291,6 +310,58 @@ def announce(source: str) -> bool:
     return True
 
 
+class Publication(NamedTuple):
+    """O resultado da publicação de um lote na API de predição."""
+
+    published: int
+    refused: int
+    requests: int
+
+
+def publish(listings: pd.DataFrame, client: httpx2.Client) -> Publication:
+    """Publica os anúncios na API de predição, com o `id_pet`, em lotes.
+
+    Cada requisição leva até o tamanho máximo do lote da API. Os anúncios que o
+    contrato recusa ficam de fora, como numa plataforma que valida o formulário
+    antes de publicar.
+
+    Args:
+        listings: os anúncios na publicação, com o `id_pet` (o modo `batch`).
+        client: o cliente HTTP, com o endereço da API.
+
+    Returns:
+        Os anúncios publicados, os recusados e as requisições feitas.
+
+    Raises:
+        httpx2.HTTPStatusError: se a API responder com um erro.
+    """
+    rows = cast(
+        list[dict[str, Any]],
+        listings.astype(object).where(listings.notna(), None).to_dict("records"),
+    )
+    valid: list[tuple[str, dict[str, Any]]] = []
+    for row in rows:
+        id_pet = str(row.pop("id_pet"))
+        try:
+            listing = Listing.model_validate(row)
+        except ValidationError:
+            continue
+        valid.append((id_pet, listing.model_dump(mode="json")))
+    requests = 0
+    for start in range(0, len(valid), MAX_BATCH_SIZE):
+        chunk = valid[start : start + MAX_BATCH_SIZE]
+        response = client.post(
+            "/v1/predict/batch",
+            json={
+                "listings": [listing for _, listing in chunk],
+                "id_pets": [id_pet for id_pet, _ in chunk],
+            },
+        )
+        response.raise_for_status()
+        requests += 1
+    return Publication(len(valid), len(rows) - len(valid), requests)
+
+
 app = typer.Typer(help=__doc__.splitlines()[0] if __doc__ else None)
 
 
@@ -327,8 +398,22 @@ def main(
             min=0, max=1, help="A proporção de anúncios que o contrato recusa."
         ),
     ] = 0.0,
+    api_url: Annotated[
+        str | None,
+        typer.Option(
+            help=(
+                "O endereço da API de predição: o lote do modo batch é publicado "
+                "nela, e não gravado."
+            )
+        ),
+    ] = None,
 ) -> None:
-    """Gera um lote de anúncios e o grava na zona de chegada."""
+    """Gera um lote de anúncios e o grava na zona de chegada, ou o publica na API."""
+    if api_url and mode is not Mode.BATCH:
+        raise typer.BadParameter(
+            "só o lote da publicação, --mode batch, vai para a API",
+            param_hint="'--api-url'",
+        )
     listings = generate(
         n=n,
         seed=seed,
@@ -342,6 +427,15 @@ def main(
         dirt_multiplier=dirt_multiplier,
         refused_share=refused_share,
     )
+    if api_url:
+        with httpx2.Client(base_url=api_url, timeout=30) as client:
+            result = publish(select_columns(listings, mode), client)
+        typer.echo(
+            f"Anúncios publicados em {api_url}: {result.published}, em "
+            f"{result.requests} requisições. Recusados pelo contrato da API: "
+            f"{result.refused}."
+        )
+        return
     if output is None:
         incoming = get_settings().paths.incoming.rstrip("/")
         output = f"{incoming}/batch_{first_id}.csv"
