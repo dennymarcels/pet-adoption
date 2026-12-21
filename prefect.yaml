@@ -1,8 +1,8 @@
-# A implantação do fluxo de treino no Prefect da nuvem (infra/terraform/),
-# aplicada pelo workflow Deploy a cada versão, ou por `uv run just deploy-flow
-# <imagem>`: o treino roda num Cloud Run Job, pelo work pool pet-adoption, com
-# a imagem dos treinos da versão, toda segunda-feira e a cada lote que chega à
-# zona de chegada.
+# As implantações dos fluxos no Prefect da nuvem (infra/terraform/), aplicadas
+# pelo workflow Deploy a cada versão, ou por `uv run just deploy-flow <imagem>`:
+# os fluxos rodam em Cloud Run Jobs, pelo work pool pet-adoption, com a imagem
+# dos treinos da versão. O monitoramento roda toda segunda-feira e a cada lote
+# que chega à zona de chegada; o treino, só quando o monitoramento pede.
 name: pet-adoption
 prefect-version: 3.8.8
 
@@ -32,13 +32,57 @@ deployments:
     # só uma execução de cada vez: 2 treinos ao mesmo tempo disputariam o
     # registro do modelo e a branch dos dados
     concurrency_limit: 1
-    # a agenda pega os lotes que chegaram sem aviso: toda segunda, às 6h de
-    # São Paulo
+    # sem agenda: o treino roda quando o monitoramento pede, com tudo o que
+    # chegou à zona de chegada desde o último (a ingestão ignora o que já entrou).
+    # O prefect deploy não apaga a agenda que a implantação já tem no servidor:
+    # veja o README
+    triggers:
+      - type: event
+        enabled: true
+        match:
+          prefect.resource.id: pet-adoption.monitoring.*
+        expect:
+          - pet-adoption.retrain.requested
+
+  - name: monitoring
+    description: O monitoramento do modelo em produção, que pede o retreino quando a evidência passa dos limiares.
+    entrypoint: pipelines/flows.py:monitor_pipeline
+    work_pool:
+      name: pet-adoption
+      # o monitoramento com a identidade dele: a conta de serviço e o usuário do
+      # MLflow, que leem o modelo e gravam no experimento do monitoramento, o
+      # banco das predições, só com a leitura, pelo conector do Cloud SQL, e o
+      # token do GitHub só de leitura, com que a imagem clona o projeto. A
+      # conta e a conexão, que levam o projeto, são variáveis do Prefect, que o
+      # infra/configure.sh grava; as variáveis de ambiente se juntam às do work
+      # pool, e os segredos trocam os do treino
+      job_variables:
+        image: "{{ $PIPELINE_IMAGE }}"
+        service_account_name: "{{ prefect.variables.monitoring_account }}"
+        cloudsql_instances:
+          - "{{ prefect.variables.sql_connection }}"
+        env:
+          MLFLOW_TRACKING_USERNAME: pet-adoption-monitoring
+        env_from_secrets:
+          MLFLOW_TRACKING_PASSWORD:
+            secret: mlflow-monitoring-password
+            version: latest
+          PET_ADOPTION_PREDICTIONS__DATABASE_URL:
+            secret: predictions-reader-url
+            version: latest
+          GH_TOKEN:
+            secret: github-read-token
+            version: latest
+    # só um monitoramento de cada vez: 2 ao mesmo tempo pediriam o retreino 2
+    # vezes pela mesma evidência
+    concurrency_limit: 1
+    # a agenda mede o drift mesmo sem lote novo, e o último sucesso dela vigia o
+    # orquestrador: toda segunda, às 6h de São Paulo
     schedules:
       - cron: "0 6 * * 1"
         timezone: America/Sao_Paulo
-    # o gatilho roda o fluxo com o lote que acabou de chegar: o gerador emite o
-    # evento ao gravar o lote, com o endereço dele
+    # o gatilho roda o fluxo com o lote que acabou de chegar, com os rótulos: o
+    # gerador emite o evento ao gravar o lote, com o endereço dele
     triggers:
       - type: event
         enabled: true
@@ -47,4 +91,4 @@ deployments:
         expect:
           - pet-adoption.batch.arrived
         parameters:
-          source: "{{ event.payload.source }}"
+          labels: "{{ event.payload.source }}"

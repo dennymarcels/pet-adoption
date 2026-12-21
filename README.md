@@ -133,6 +133,13 @@ uv run just pipeline data/incoming/batch_23000.csv  # só um lote
 
 A interface do Prefect, em http://127.0.0.1:4200, mostra cada execução, com o estado, os registros de cada tarefa e o resumo (a aba *Artifacts*): os anúncios novos, a quarentena e a promoção. O cliente encontra o servidor pela variável `PREFECT_API_URL` do `.env`. Os fluxos ficam fora do pacote, e o Prefect, no grupo de dependências `orch`. As decisões estão no [ADR 0021](docs/adr/0021-pipeline-orchestration.md).
 
+O fluxo de monitoramento, no mesmo arquivo, roda o comando `monitor` (veja [Monitoramento do modelo](#monitoramento-do-modelo)), resume o resultado na aba *Artifacts* e, quando a evidência pede o retreino, emite o evento `pet-adoption.retrain.requested`, que dispara o treino na produção. Com o servidor do Prefect, o do MLflow e o banco das predições ligados:
+
+```bash
+uv run just monitor
+uv run just monitor data/incoming/batch_23000.csv  # com os rótulos do lote
+```
+
 ## Produção
 
 A produção fica no [Google Cloud](https://cloud.google.com/), na região `southamerica-east1` (São Paulo), e é declarada no [Terraform](https://developer.hashicorp.com/terraform), em `infra/terraform/`: os módulos, em `modules/`, e a produção, em `environments/production/`. São as APIs do projeto, a entrada do GitHub Actions sem chave (a federação de identidade), o repositório das imagens no Artifact Registry, com um espelho do registro do GitHub de onde vem a imagem do MLflow, uma conta de serviço para cada serviço, a rede privada, o banco do MLflow no Cloud SQL, só com um endereço nessa rede, sem endereço na internet, e com as cópias de segurança diárias, os segredos, o bucket dos artefatos, o servidor do MLflow no Cloud Run, o orquestrador (o bucket dos dados, o banco, o servidor e o *worker* do Prefect), os serviços da API e do Gerador de Anúncios, públicos, com uma imagem de exemplo até o primeiro deploy, e a observabilidade, numa VM da rede privada (veja "Observabilidade", abaixo). Precisa de um projeto com o faturamento ativo, da CLI `gcloud` autenticada na sua conta, também para o Terraform (`gcloud auth application-default login`), e do Terraform 1.16.5.
@@ -245,7 +252,7 @@ Com o remoto no bucket, envie a ele, uma vez, os dados e o cache das etapas dest
 uv run dvc push --run-cache
 ```
 
-A implantação do fluxo, no `prefect.yaml`, diz como e quando o treino roda: num Cloud Run Job, pelo *work pool* `pet-adoption`, toda segunda às 6h de São Paulo e a cada lote que chega, pelo evento `pet-adoption.batch.arrived`. Cada execução traz os dados do bucket, treina, avalia, testa e promove o modelo (o `dvc repro --pull` busca no bucket as saídas de uma etapa que já rodou com as mesmas entradas, pelo cache das etapas), leva os dados e o cache de volta ao bucket e, se havia anúncios novos, abre o pull request dos dados (veja o [CONTRIBUTING.md](CONTRIBUTING.md#fluxo-de-trabalho)). O workflow Deploy aplica a implantação a cada versão, com a imagem dos treinos dela. Para usar o Prefect da nuvem desta máquina (a interface, os comandos e o gerador de lotes), aponte o cliente para o servidor, no terminal em que vai rodar os comandos; para aplicar a implantação à mão, informe a imagem dos treinos, com a etiqueta de uma versão publicada:
+As implantações dos fluxos, no `prefect.yaml`, dizem como e quando eles rodam: em Cloud Run Jobs, pelo *work pool* `pet-adoption`. O monitoramento roda toda segunda às 6h de São Paulo, só com o *drift*, e a cada lote que chega, pelo evento `pet-adoption.batch.arrived`, com os rótulos do lote; o treino roda só quando o monitoramento pede, pelo evento `pet-adoption.retrain.requested`, com tudo o que chegou à zona de chegada. Cada treino traz os dados do bucket, treina, avalia, testa e promove o modelo (o `dvc repro --pull` busca no bucket as saídas de uma etapa que já rodou com as mesmas entradas, pelo cache das etapas), leva os dados e o cache de volta ao bucket e, se havia anúncios novos, abre o pull request dos dados e pede a integração automática (veja o [CONTRIBUTING.md](CONTRIBUTING.md#fluxo-de-trabalho)). Cada implantação roda uma execução de cada vez: um pedido de retreino durante um treino espera a vez dele. O workflow Deploy aplica as implantações a cada versão, com a imagem dos treinos dela. Para usar o Prefect da nuvem desta máquina (a interface, os comandos e o gerador de lotes), aponte o cliente para o servidor, no terminal em que vai rodar os comandos; para aplicar a implantação à mão, informe a imagem dos treinos, com a etiqueta de uma versão publicada:
 
 ```bash
 export PREFECT_API_URL="$(gcloud run services describe pet-adoption-prefect --region=southamerica-east1 --format='value(status.url)')/api"
@@ -253,15 +260,27 @@ export PREFECT_API_AUTH_STRING="$(gcloud secrets versions access latest --secret
 uv run just deploy-flow southamerica-east1-docker.pkg.dev/<seu-projeto>/pet-adoption/pipeline:<a-versão>
 ```
 
-No mesmo terminal, um lote gravado na zona de chegada da nuvem dispara o treino:
+No mesmo terminal, um lote gravado na zona de chegada da nuvem dispara o monitoramento, que dispara o treino se a evidência pedir:
 
 ```bash
 uv run scripts/generate_batch.py --seed 7 --first-id 23000 --n 500 --output gs://<seu-projeto>-data/incoming/batch_23000.csv
 ```
 
-Com o orquestrador fora do ar, o evento se perde, sem erro no gerador: o lote fica na zona de chegada até a próxima execução agendada.
+Com o orquestrador fora do ar, o evento se perde, sem erro no gerador: o lote fica na zona de chegada até o próximo treino, e os rótulos dele ficam fora do monitoramento, que roda toda semana só com o *drift*.
 
-As decisões estão no [ADR 0022](docs/adr/0022-orchestration-in-production.md).
+A integração automática precisa estar ligada no repositório, uma vez, e a `main` exige a integração contínua, pelo *ruleset*:
+
+```bash
+gh repo edit --enable-auto-merge
+```
+
+O treino deixou de ter agenda, mas o `prefect deploy` só muda as agendas de uma implantação quando o `prefect.yaml` declara alguma: a agenda semanal que o treino tinha fica no servidor. Depois do deploy desta versão, apague-a uma vez, no terminal apontado para o Prefect da nuvem:
+
+```bash
+uv run prefect deployment schedule clear train-pipeline/production -y
+```
+
+As decisões estão no [ADR 0022](docs/adr/0022-orchestration-in-production.md) e, o disparo pelo monitoramento e a integração automática, no [ADR 0025](docs/adr/0025-model-monitoring.md).
 
 ## Observabilidade
 
