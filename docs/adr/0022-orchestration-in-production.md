@@ -36,3 +36,7 @@ O Prefect Cloud tiraria do projeto o servidor e o banco, mas põe os dados das e
 - Ruim: o servidor e o *worker* sempre ligados custam todos os dias (cerca de R$ 27), além do Cloud SQL, que o MLflow já usava.
 - Ruim: o token do GitHub é uma credencial de longa duração, o que o deploy evitou com a federação de identidade; o escopo mínimo e a validade limitam o estrago de um vazamento.
 - Ruim: o modelo promovido entra no registro antes de a equipe revisar o pull request dos dados que o treinaram.
+
+## Atualização
+
+Com o monitoramento do modelo (ADR 0025), a agenda e o evento da chegada do lote passam a disparar o monitoramento, e o treino só roda quando ele pede, pelo evento `pet-adoption.retrain.requested`. O pull request dos dados deixa de esperar a revisão de uma pessoa: o fluxo pede a integração automática, por squash, que o GitHub faz quando a integração contínua passa.

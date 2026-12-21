@@ -1,8 +1,9 @@
-"""Testes do fluxo de treino, com um servidor do Prefect temporário."""
+"""Testes dos fluxos de treino e de monitoramento, com um Prefect temporário."""
 
 import sys
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from conftest import ListingFactory
@@ -10,8 +11,16 @@ from prefect import flow
 from prefect.exceptions import ParameterTypeError
 from prefect.testing.utilities import prefect_test_harness
 
+from pet_adoption.monitoring import RETRAIN_REQUESTED
 from pipelines import flows
-from pipelines.flows import DATA_COMMIT, CommandError, run_command, train_pipeline
+from pipelines.flows import (
+    DATA_COMMIT,
+    RETRAIN_EVENT,
+    CommandError,
+    monitor_pipeline,
+    run_command,
+    train_pipeline,
+)
 
 Command = tuple[str, ...]
 
@@ -155,6 +164,7 @@ def test_publishing_brings_the_data_and_opens_the_pull_request(
         ("git", "push", "--set-upstream", "origin", branch),
         ("gh", "pr", "create", "--base", "main", "--head", branch,
          "--title", DATA_COMMIT, "--body", summary),
+        ("gh", "pr", "merge", "Saída de pr.", "--auto", "--squash"),
     ]  # fmt: skip
 
 
@@ -173,6 +183,72 @@ def test_without_new_data_there_is_no_pull_request(
     train_pipeline(publish=True)
 
     assert calls[-1] == ("git", "status", "--porcelain", "--untracked-files=no")
+
+
+@pytest.fixture
+def events(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    """Os eventos que o fluxo emite, sem enviá-los ao servidor."""
+    emitted: list[dict[str, Any]] = []
+    monkeypatch.setattr(flows, "emit_event", lambda **event: emitted.append(event))
+    return emitted
+
+
+def fake_monitor(monkeypatch: pytest.MonkeyPatch, *lines: str) -> list[Command]:
+    """Os comandos que o fluxo roda, com o monitoramento dizendo as linhas."""
+    calls: list[Command] = []
+
+    def fake_run(*command: str) -> str:
+        calls.append(command)
+        return "\n".join(lines)
+
+    monkeypatch.setattr(flows, "run_command", fake_run)
+    return calls
+
+
+def test_the_monitoring_with_the_batch_compares_the_labels(
+    monkeypatch: pytest.MonkeyPatch, events: list[dict[str, Any]]
+) -> None:
+    calls = fake_monitor(
+        monkeypatch, "geral: 983 predições.", "Nenhum retreino: a evidência ..."
+    )
+
+    retrain = monitor_pipeline("gs://bucket/incoming/batch_60000.csv")
+
+    assert calls == [
+        ("pet-adoption", "monitor", "--labels", "gs://bucket/incoming/batch_60000.csv")
+    ]
+    assert not retrain
+    assert events == []
+
+
+def test_the_evidence_for_retraining_emits_the_event(
+    monkeypatch: pytest.MonkeyPatch, events: list[dict[str, Any]]
+) -> None:
+    reasons = f"{RETRAIN_REQUESTED}: geral: 5 colunas com drift (42%), a partir de 30%"
+    calls = fake_monitor(monkeypatch, "geral: 1966 predições.", reasons)
+
+    retrain = monitor_pipeline()
+
+    assert calls == [("pet-adoption", "monitor")]
+    assert retrain
+    (event,) = events
+    assert event["event"] == RETRAIN_EVENT
+    assert event["resource"]["prefect.resource.id"].startswith(
+        "pet-adoption.monitoring."
+    )
+    assert event["payload"] == {"reasons": reasons}
+
+
+def test_a_failing_monitoring_does_not_ask_for_retraining(
+    monkeypatch: pytest.MonkeyPatch, events: list[dict[str, Any]]
+) -> None:
+    monkeypatch.setattr(flows, "monitor", flows.monitor.with_options(retries=0))
+    fail_on(monkeypatch, ("pet-adoption", "monitor"))
+
+    with pytest.raises(CommandError):
+        monitor_pipeline()
+
+    assert events == []
 
 
 @flow
