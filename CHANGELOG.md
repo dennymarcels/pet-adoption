@@ -6,6 +6,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 <!-- versões -->
 
+## [0.26.0](../../compare/v0.25.0...v0.26.0) - 2026-12-21
+
+### Adicionado
+
+- Registra as predições dos anúncios publicados.
+
 ## [0.25.0](../../compare/v0.24.0...v0.25.0) - 2026-12-16
 
 ### Adicionado

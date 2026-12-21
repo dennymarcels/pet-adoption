@@ -4539,7 +4539,7 @@ wheels = [
 
 [[package]]
 name = "pet-adoption"
-version = "0.25.0"
+version = "0.26.0"
 source = { editable = "." }
 default-groups = ["dev", "orch", "ui"]
 dependencies = [
