@@ -75,7 +75,7 @@ def test_the_pipeline_runs_the_project_commands_in_order(
         ("pet-adoption", "ingest"),
         ("dvc", "repro", "train"),
         ("dvc", "repro", "evaluate"),
-        ("pytest", "-m", "model", "--no-cov"),
+        ("pytest", "-m", "model", "tests/model", "--no-cov"),
         ("pet-adoption", "promote"),
     ]
 
@@ -104,7 +104,7 @@ def test_the_summary_shows_the_ingestion_the_quarantine_and_the_promotion(
 def test_a_model_that_fails_the_tests_is_not_promoted(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    calls = fail_on(monkeypatch, ("pytest", "-m", "model", "--no-cov"))
+    calls = fail_on(monkeypatch, ("pytest", "-m", "model", "tests/model", "--no-cov"))
 
     with pytest.raises(CommandError):
         train_pipeline()

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # O começo de cada treino na nuvem, no Cloud Run Job que o worker do Prefect
 # cria: clona o repositório, aponta o DVC para o bucket e roda a execução do
-# fluxo dentro do ambiente do projeto, com as dependências do uv.lock.
+# fluxo dentro do ambiente do projeto, o da imagem, com as dependências do
+# uv.lock.
 #
 # As variáveis vêm do work pool (infra/configure.sh): o repositório
 # (GITHUB_REPOSITORY), o token do GitHub (GH_TOKEN, um segredo), o remoto do
@@ -18,10 +19,14 @@ cd pet-adoption
 git config user.name "Equipe pet-adoption"
 git config user.email "pet-adoption@example.com"
 
-# as dependências travadas, sem atualizar o uv.lock
-uv sync --frozen --all-extras --quiet
+# o projeto no ambiente da imagem, que já tem as dependências da versão: o uv
+# só instala o projeto e o que o uv.lock da main mudou desde a imagem, sem
+# atualizar o uv.lock, com os grupos que os fluxos usam (os da imagem)
+uv sync --frozen --all-extras --no-default-groups --group orch --group pipeline --quiet
+# os comandos seguintes usam o ambiente como está (--no-sync): o uv run
+# instalaria os grupos padrão, com as ferramentas de desenvolvimento
 # o remoto do DVC é o bucket, só neste clone: o .dvc/config versionado não muda
-uv run --frozen dvc remote add --local --default cloud "$DVC_REMOTE_URL"
+uv run --no-sync dvc remote add --local --default cloud "$DVC_REMOTE_URL"
 
 # a execução do fluxo, com o Python e os comandos do ambiente do projeto
-exec uv run --frozen prefect flow-run execute
+exec uv run --no-sync prefect flow-run execute

@@ -145,8 +145,12 @@ def evaluate() -> str:
 
 @task(name="test-model")
 def test_model() -> str:
-    """Roda os testes do modelo no candidato do registro, o `@challenger`."""
-    return run_command("pytest", "-m", "model", "--no-cov")
+    """Roda os testes do modelo no candidato do registro, o `@challenger`.
+
+    Só a pasta dos testes do modelo é coletada: a imagem dos treinos não tem as
+    dependências dos outros testes, como a interface.
+    """
+    return run_command("pytest", "-m", "model", "tests/model", "--no-cov")
 
 
 @task(
