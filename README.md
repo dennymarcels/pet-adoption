@@ -215,7 +215,7 @@ Na nuvem, a API carrega o `@champion` do servidor do MLflow com o usuário `pet-
 
 ### O orquestrador na nuvem
 
-O treino de produção roda no Prefect da nuvem, declarado no Terraform com o resto da produção: o bucket dos dados, com o remoto do DVC (`dvc/`) e a zona de chegada dos lotes (`incoming/`); o banco do Prefect, no mesmo Cloud SQL do MLflow; os segredos; as contas de serviço; o servidor do Prefect, com usuário e senha; e o *worker*, que cria um Cloud Run Job para cada execução. O `infra/configure.sh` cria o usuário `pet-adoption-training` no MLflow, que registra e promove os modelos, e o *work pool*, que diz como cada treino roda. A imagem dos treinos (`docker/pipeline.Dockerfile`) é publicada pelo workflow Deploy a cada versão, que aplica a implantação do fluxo com ela. O fluxo precisa de um token *fine-grained* do GitHub, só deste repositório, com a permissão de escrita no conteúdo e nos pull requests, para clonar o repositório e abrir o pull request dos dados: o Terraform cria o segredo `github-token` vazio, para o token não passar pelo estado, e a primeira execução do `infra/configure.sh` grava o valor, da raiz do repositório:
+O treino de produção roda no Prefect da nuvem, declarado no Terraform com o resto da produção: o bucket dos dados, com o remoto do DVC (`dvc/`) e a zona de chegada dos lotes (`incoming/`); o banco do Prefect, no mesmo Cloud SQL do MLflow; os segredos; as contas de serviço; o servidor do Prefect, com usuário e senha; e o *worker*, que cria um Cloud Run Job para cada execução. O `infra/configure.sh` cria o usuário `pet-adoption-training` no MLflow, que registra e promove os modelos, e o *work pool*, que diz como cada fluxo roda. A imagem dos treinos (`docker/pipeline.Dockerfile`) é publicada pelo workflow Deploy a cada versão, que aplica a implantação do fluxo com ela. O fluxo precisa de um token *fine-grained* do GitHub, só deste repositório, com a permissão de escrita no conteúdo e nos pull requests, para clonar o repositório e abrir o pull request dos dados: o Terraform cria o segredo `github-token` vazio, para o token não passar pelo estado, e a primeira execução do `infra/configure.sh` grava o valor, da raiz do repositório:
 
 ```bash
 read -rs GITHUB_TOKEN && export GITHUB_TOKEN
@@ -313,6 +313,16 @@ uv run pet-adoption monitor --labels data/incoming/batch_50000.csv
 ```
 
 O *drift* decide no geral e em cada segmento (o porte e a espécie); a performance, só no geral: nos segmentos, ela só é medida. A evidência pede o retreino quando a proporção das colunas com *drift* chega ao limiar, quando a ROC AUC realizada cai mais que a perda tolerada, ou quando a taxa realizada se afasta da prevista mais que a diferença tolerada: a ROC AUC só mede a ordem dos anúncios e não vê um *drift* de conceito que muda a proporção das adoções rápidas; abaixo do mínimo de anúncios, as medidas são registradas, e nada é decidido. As regras (os métodos, os limiares, os mínimos, a janela em dias e os segmentos) ficam em `configs/monitoring.yaml` e, como a regra de seleção, só mudam pelo arquivo; a opção `--window-days` troca a janela só naquela execução. Um modelo avaliado antes do monitoramento não tem a referência, e o comando pede o retreino, que a grava. Cada execução fica no experimento `pet-adoption-monitoring` do MLflow, com as medidas de cada escopo, a decisão, o resumo (`summary.json`) e os relatórios do Evidently, em HTML: o histórico do modelo ao longo do tempo. As decisões estão no [ADR 0025](docs/adr/0025-model-monitoring.md).
+
+### O monitoramento na produção
+
+Na produção, o banco das predições fica no Cloud SQL do MLflow e do Prefect, com uma base própria (o módulo `infra/terraform/modules/model-monitoring`), e cada processo entra com o próprio usuário: a API grava com o `predictions_writer`, dono da tabela, e o monitoramento lê com o `predictions_reader`, que só consulta. O Terraform cria a base, o usuário da migração, os segredos com os endereços, a conta de serviço do monitoramento e um Cloud Run Job na rede privada, que cria os 2 usuários pelo SQL (o script `migrate.sh` do módulo); o `infra/configure.sh` executa o Job, cria o usuário `pet-adoption-monitoring` no MLflow, que lê o modelo e grava no experimento do monitoramento, e atualiza o *work pool*, com a saída direta dos Jobs para a rede privada. Depois do `apply`, da raiz do repositório:
+
+```bash
+PROJECT_ID=<seu-projeto> GITHUB_REPOSITORY=<seu-usuario>/pet-adoption bash infra/configure.sh
+```
+
+A API entra no banco pelo conector do Cloud SQL, com o endereço da gravação, que o workflow Deploy lhe entrega a cada versão: as predições passam a ser gravadas no deploy seguinte. O staging não tem o banco, e a API dele não registra nada.
 
 ## Testes
 

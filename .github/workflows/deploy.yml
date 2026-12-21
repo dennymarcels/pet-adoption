@@ -271,8 +271,9 @@ jobs:
       # carrega o @champion do servidor do MLflow com o usuário dela, só de
       # leitura, e a senha, que o Cloud Run lê do Secret Manager, com tempo para
       # o servidor, que escala a zero, subir; ela sai para a rede privada só
-      # para os endereços internos, e envia as métricas ao Prometheus da VM,
-      # pelo endereço interno fixo dela
+      # para os endereços internos, envia as métricas ao Prometheus da VM, pelo
+      # endereço interno fixo dela, e grava as predições no banco delas, pelo
+      # conector do Cloud SQL, com o usuário da gravação
       - name: Implanta a revisão nova da API, sem tráfego
         env:
           DIGEST: ${{ needs.staging.outputs.api-digest }}
@@ -296,7 +297,8 @@ jobs:
             --subnet=pet-adoption-run \
             --vpc-egress=private-ranges-only \
             --set-env-vars="PET_ADOPTION_MLFLOW__TRACKING_URI=$MLFLOW_URL,MLFLOW_TRACKING_USERNAME=pet-adoption-api,PET_ADOPTION_LOGGING__FORMAT=json,MLFLOW_HTTP_REQUEST_MAX_RETRIES=2,MLFLOW_HTTP_REQUEST_TIMEOUT=60,PET_ADOPTION_TELEMETRY__ENDPOINT=http://$OBSERVABILITY:9090/api/v1/otlp/v1/metrics" \
-            --set-secrets=MLFLOW_TRACKING_PASSWORD=mlflow-api-password:latest \
+            --set-cloudsql-instances="${{ vars.GCP_PROJECT_ID }}:$REGION:pet-adoption" \
+            --set-secrets=MLFLOW_TRACKING_PASSWORD=mlflow-api-password:latest,PET_ADOPTION_PREDICTIONS__DATABASE_URL=predictions-writer-url:latest \
             --startup-probe=httpGet.path=/health/ready,periodSeconds=10,timeoutSeconds=5,failureThreshold=18 \
             --liveness-probe=httpGet.path=/health/live,periodSeconds=30,timeoutSeconds=5
       # o teste de fumaça pelo endereço da etiqueta: só a revisão nova responde

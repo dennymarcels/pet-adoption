@@ -23,7 +23,7 @@ uv run pre-commit install
 - `monitoring/`: a configuração da observabilidade (não confundir com o monitoramento do modelo, em `src/pet_adoption/monitoring/`), que vai para as imagens dela: a do Prometheus, em `prometheus/`, e a do Grafana, em `grafana/`, com a fonte de dados e os alertas em `provisioning/` e o painel em `dashboards/`.
 - `compose.yaml` e `compose.override.yaml`: o ambiente local com o Docker Compose, a base e o arquivo do desenvolvimento; o banco das predições é o serviço `postgres`.
 - `infra/terraform/`: a infraestrutura de produção no Google Cloud, declarada no Terraform: os módulos, em `modules/`, cada um com os testes de plano, e a produção, em `environments/production/`; a VM da observabilidade sobe os containers pelo `cloud-init` e pelo script do módulo `observability`.
-- `infra/configure.sh`: a configuração da aplicação na nuvem, depois do `apply`: os usuários do MLflow, o token do GitHub e o *work pool* do Prefect.
+- `infra/configure.sh`: a configuração da aplicação na nuvem, depois do `apply`: os usuários do MLflow, os usuários do banco das predições (pelo Job da migração, com o script `migrate.sh` do módulo `model-monitoring`), o token do GitHub e o *work pool* do Prefect.
 - `prefect.yaml`: a implantação do fluxo de treino no Prefect da nuvem, com a agenda e o gatilho.
 - `scripts/`: o teste de fumaça do deploy e o gerador de lotes, que simula a chegada de anúncios novos.
 - `docs/adr/`: os registros de decisões de arquitetura.
