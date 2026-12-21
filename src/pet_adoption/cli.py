@@ -13,10 +13,12 @@ __all__ = [
     "promote",
     "tune",
     "predict",
+    "monitor",
     "serve",
     "main",
 ]
 
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any
 from uuid import uuid4
@@ -28,6 +30,7 @@ import yaml
 
 from pet_adoption import __version__
 from pet_adoption.config import (
+    MonitoringSettings,
     SelectionSettings,
     Settings,
     TuningSettings,
@@ -39,6 +42,7 @@ from pet_adoption.data.extract import load_listings
 from pet_adoption.data.ingest import ingest as ingest_batches
 from pet_adoption.data.split import split
 from pet_adoption.data.validate import validate_raw
+from pet_adoption.features.columns import INPUT_COLUMNS
 from pet_adoption.logs import configure_logging
 from pet_adoption.models.evaluate import evaluate as evaluate_model
 from pet_adoption.models.persist import load_model, save_experiment, save_model
@@ -46,7 +50,10 @@ from pet_adoption.models.registry import Promotion, log_evaluation
 from pet_adoption.models.registry import promote as promote_model
 from pet_adoption.models.train import train as train_model
 from pet_adoption.models.tune import tune as tune_model
+from pet_adoption.monitoring import RETRAIN_REQUESTED
+from pet_adoption.monitoring.predictions import create_prediction_log
 from pet_adoption.serving.inference import load_inference_model
+from pet_adoption.serving.schemas import accepted_by_contract
 
 app = typer.Typer(help="Previsão de adoção rápida de pets.")
 _logger = structlog.get_logger(__name__)
@@ -216,13 +223,19 @@ def evaluate(
     Lê os anúncios preparados pelo comando `prepare`. Sem as opções, os
     caminhos vêm da configuração; os dados brutos só entram no registro, pelo hash. As
     métricas são o resultado do comando, e por isso saem na saída padrão, e
-    não nos registros.
+    não nos registros. Os anúncios de treino que o contrato da API aceita, com
+    a probabilidade prevista, vão para a execução como a referência do
+    monitoramento.
     """
     settings = start("evaluate")
     paths = settings.paths
     model_path = model_path or paths.model
-    _, test_data = split(load_listings(data_path or paths.prepared))
+    train_data, test_data = split(load_listings(data_path or paths.prepared))
     model = load_model(model_path)
+    # a referência é o que a API atende: os anúncios de treino que o contrato
+    # dela aceita, sem os erros de cadastro que a limpeza do modelo conserta
+    servable = train_data.loc[accepted_by_contract(train_data), INPUT_COLUMNS]
+    reference = servable.assign(probabilidade=model.predict_proba(servable)[:, 1])
     metrics = evaluate_model(model, test_data)
     for name, value in metrics.items():
         typer.echo(f"{name}: {value:.3f}")
@@ -233,6 +246,7 @@ def evaluate(
         test_data,
         model_path=model_path,
         data_path=raw_data_path or paths.data,
+        reference=reference,
     )
 
 
@@ -320,6 +334,70 @@ def predict(input_path: Path, output_path: Path) -> None:
         rows=len(listings),
         version=model.version,
     )
+
+
+@app.command()
+def monitor(
+    labels: Annotated[
+        str | None,
+        typer.Option(
+            help=(
+                "O lote completo que chegou, com o id_pet e o alvo, local ou na "
+                "nuvem (gs://...): as predições dos anúncios dele são comparadas "
+                "com os rótulos."
+            )
+        ),
+    ] = None,
+    window_days: Annotated[
+        int | None,
+        typer.Option(
+            min=1,
+            help="Os dias da janela do drift, até agora; o padrão vem da configuração.",
+        ),
+    ] = None,
+) -> None:
+    """Compara as predições com o treino e os rótulos e diz se pedem o retreino.
+
+    O drift compara as predições da janela de `configs/monitoring.yaml`, feitas
+    pelo `@champion`, com os dados de treino dele; com o lote completo, a ROC
+    AUC realizada é comparada com a do teste. A execução fica no experimento do
+    monitoramento do MLflow, com os relatórios. Precisa do banco das predições
+    (`predictions.database_url`), do servidor do MLflow e do extra `monitoring`.
+    """
+    settings = start("monitor")
+    prediction_log = create_prediction_log(settings.predictions)
+    if prediction_log is None:
+        raise typer.BadParameter(
+            "configure o banco das predições, predictions.database_url",
+            param_hint="'PET_ADOPTION_PREDICTIONS__DATABASE_URL'",
+        )
+    # o monitoramento é uma funcionalidade opcional, do extra monitoring: só
+    # este comando importa o Evidently
+    from pet_adoption.monitoring.history import (
+        describe,
+        load_champion,
+        log_monitoring,
+        monitor_window,
+    )
+
+    rules = MonitoringSettings()
+    if window_days is not None:
+        rules = rules.model_copy(update={"window_days": window_days})
+    champion = load_champion(settings.mlflow)
+    end = datetime.now(UTC)
+    window = (end - timedelta(days=rules.window_days), end)
+    label_frame = (
+        pd.read_csv(labels, usecols=["id_pet", "adotado_rapido"]) if labels else None
+    )
+    result = monitor_window(prediction_log, champion, rules, window, label_frame)
+    prediction_log.dispose()
+    log_monitoring(settings.mlflow, result, champion, window, labels)
+    for line in describe(result, champion, window, rules):
+        typer.echo(line)
+    if result.monitoring.retrain:
+        typer.echo(f"{RETRAIN_REQUESTED}: " + "; ".join(result.monitoring.reasons))
+    else:
+        typer.echo("Nenhum retreino: a evidência não passa dos limiares.")
 
 
 @app.command()

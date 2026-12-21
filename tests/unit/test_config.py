@@ -5,11 +5,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from conftest import EXPERIMENTS
 from pydantic import ValidationError
 
 from pet_adoption.config import (
     ExperimentSettings,
+    MonitoringSettings,
     SelectionSettings,
     Settings,
     TuningSettings,
@@ -239,6 +241,34 @@ def test_tuning_comes_from_its_file_with_paths_from_the_root() -> None:
     assert "dummy" not in tuning.models
     assert tuning.storage == EXPERIMENTS.parents[1] / "optuna.db"
     assert tuning.output == EXPERIMENTS / "tuned.yaml"
+
+
+def test_monitoring_rules_come_only_from_their_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DRIFT_SHARE", "0.9")
+    monkeypatch.setenv("PET_ADOPTION_DRIFT_SHARE", "0.9")
+
+    rules = MonitoringSettings()
+
+    file = yaml.safe_load((EXPERIMENTS.parent / "monitoring.yaml").read_text())
+    assert rules.drift_share == file["drift_share"]
+    assert rules.numerical.method == file["numerical"]["method"]
+    assert rules.segments == file["segments"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"drift_share": 0},
+        {"segments": ["raca"]},
+        {"numerical": {"method": "ks", "threshold": 0.1}},
+        {"categorical": {"method": "psi", "threshold": 0}},
+    ],
+)
+def test_invalid_monitoring_rule_is_rejected(change: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        MonitoringSettings(**change)
 
 
 def test_svm_rejects_a_negative_gamma(tmp_path: Path) -> None:
