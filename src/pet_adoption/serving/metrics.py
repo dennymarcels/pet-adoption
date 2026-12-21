@@ -49,7 +49,9 @@ _PROCESS_METRICS: dict[str, list[str] | None] = {
 }
 
 
-def create_meter_provider(settings: TelemetrySettings) -> MeterProvider | None:
+def create_meter_provider(
+    settings: TelemetrySettings, service_name: str = SERVICE_NAME
+) -> MeterProvider | None:
     """Cria o provedor que envia as métricas ao receptor OTLP da configuração.
 
     O recurso identifica quem envia: o nome do serviço, a versão do pacote e um
@@ -58,6 +60,7 @@ def create_meter_provider(settings: TelemetrySettings) -> MeterProvider | None:
 
     Args:
         settings: o endereço do receptor e o intervalo entre os envios.
+        service_name: o nome do serviço; o padrão é o da API.
 
     Returns:
         O provedor, ou `None` se a configuração não tem o receptor.
@@ -69,7 +72,7 @@ def create_meter_provider(settings: TelemetrySettings) -> MeterProvider | None:
         export_interval_millis=settings.export_interval * 1000,
     )
     resource = Resource.create(
-        {"service.name": SERVICE_NAME, "service.version": __version__}
+        {"service.name": service_name, "service.version": __version__}
     )
     return MeterProvider(metric_readers=[reader], resource=resource)
 

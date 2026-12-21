@@ -1,0 +1,166 @@
+# Os alertas dos fluxos, o treino e o monitoramento. Eles rodam em lote: cada
+# execução envia as métricas uma vez, no fim, e não há o que ler entre uma e
+# outra. Por isso, as consultas olham a última medida de uma janela
+# (last_over_time), e não o valor do momento: os alertas da execução disparam
+# no minuto em que ela termina e se resolvem uma hora depois; o do último
+# sucesso compara o horário dele com o relógio, e dispara também sem dado
+# nenhum, que é um fluxo que nunca rodou.
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: pipelines
+    folder: pet-adoption
+    interval: 1m
+    rules:
+      - uid: pipelines-monitoring-stale
+        title: Monitoramento sem sucesso há mais de 8 dias
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 1209600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              # os segundos desde o último monitoramento com sucesso, nos últimos
+              # 14 dias; ele roda toda segunda, e o dia a mais é a folga. Ele fala
+              # com o Prefect, o MLflow e o banco das predições: parado, um deles
+              # caiu, ou o worker
+              expr: >-
+                time() - max(last_over_time(pet_adoption_flow_last_success_seconds{job="pet-adoption-pipelines", flow="monitor-pipeline"}[14d]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [691200]
+        for: 0s
+        noDataState: Alerting
+        execErrState: Error
+        annotations:
+          summary: O monitoramento do modelo não tem um sucesso há mais de 8 dias.
+          description: "O tempo desde o último sucesso: {{ humanizeDuration $values.A.Value }}. Sem dado, nenhum sucesso em 14 dias."
+      - uid: pipelines-run-failed
+        title: Falha num fluxo
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 3600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              # as execuções com falha na última hora, de cada fluxo
+              expr: >-
+                count by (flow) (last_over_time(pet_adoption_flow_runs_total{job="pet-adoption-pipelines", result="failure"}[1h]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: "Uma execução do fluxo {{ $labels.flow }} falhou."
+          description: "As execuções com falha na última hora: {{ $values.A.Value }}. Os registros estão no Prefect."
+      - uid: pipelines-memory
+        title: Memória de um fluxo perto do limite
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 3600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              # a fração do limite do Cloud Run Job, 4 GiB (infra/configure.sh),
+              # que a última execução de cada fluxo ocupou no pico
+              expr: >-
+                max by (flow) (last_over_time(pet_adoption_flow_memory_peak_bytes{job="pet-adoption-pipelines"}[1h])) / (4 * 1024 * 1024 * 1024)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0.8]
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: "O fluxo {{ $labels.flow }} passou de 80% da memória do Job."
+          description: "O pico da memória, em fração do limite: {{ humanizePercentage $values.A.Value }}."
+      - uid: pipelines-quarantine
+        title: Quarentena acima do limite
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 3600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              # a proporção dos anúncios na quarentena, no último treino: no lugar
+              # do exame que a revisão do pull request dos dados fazia
+              expr: >-
+                max(last_over_time(pet_adoption_train_quarantine_share{job="pet-adoption-pipelines"}[1h]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0.02]
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: A quarentena passou de 2% dos anúncios no último treino.
+          description: "A proporção na quarentena: {{ humanizePercentage $values.A.Value }}. Os anúncios recusados estão no arquivo da quarentena."
+      - uid: pipelines-not-promoted
+        title: Treino sem promoção
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 3600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              # 1 se o último treino trocou o @champion; 0, se não trocou: o
+              # treino só roda quando o monitoramento pede, e um treino que não
+              # promove deixa em produção o modelo que pediu o retreino
+              expr: >-
+                min(last_over_time(pet_adoption_train_promoted{job="pet-adoption-pipelines"}[1h]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: lt
+                    params: [1]
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: O último treino não trocou o @champion.
+          description: O monitoramento pediu o retreino, mas o modelo em produção continua o mesmo. O resumo do treino está no Prefect.

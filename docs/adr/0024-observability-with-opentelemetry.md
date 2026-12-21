@@ -41,3 +41,7 @@ O desenho:
 - Ruim: as imagens do Prometheus e do Grafana são mais 2 a construir, varrer e atualizar.
 - Ruim: o painel muda pela exportação do JSON, e não direto na interface.
 - Ruim: a VM da produção custa todos os dias, mesmo sem tráfego, e é mais uma máquina a manter, ainda que o sistema se atualize sozinho.
+
+## Atualização
+
+Com o monitoramento do modelo (ADR 0025), o treino deixa de ter a revisão de uma pessoa e só roda quando o monitoramento pede: os fluxos passam a ser medidos como a API, pelo mesmo receptor, com o `job` `pet-adoption-pipelines`. Um fluxo é um processo em lote, que o Prometheus não teria como ler: cada execução envia, no fim, antes de o processo sair, o resultado, a duração, o pico da memória e, com sucesso, o horário do último sucesso; o treino, a proporção da quarentena e a promoção. O alerta do último sucesso fica no monitoramento, que roda toda semana: o treino pode passar semanas sem rodar, sem nada de errado. O pico da memória soma o processo do fluxo ao maior comando que ele rodou (`getrusage`), o teto do que a execução ocupou ao mesmo tempo, sem depender do container.

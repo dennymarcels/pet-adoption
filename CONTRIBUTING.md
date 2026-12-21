@@ -17,7 +17,7 @@ uv run pre-commit install
 - `data/`: os dados, versionados pelo DVC, e não pelo Git: em `raw/`, a extração, que só muda pela ingestão dos lotes novos, sem alterar as linhas que já estão nela; em `prepared/` e `quarantine/`, as saídas da preparação: os anúncios válidos, ainda brutos, e os inválidos; em `incoming/`, fora do Git, a zona de chegada dos lotes.
 - `dvc.yaml` e `dvc.lock`: o pipeline e o registro da última execução.
 - `artifacts/`: o modelo treinado pelo pipeline, com a limpeza dentro, e o experimento que o treinou, fora do Git.
-- `pipelines/`: os fluxos do Prefect, que orquestram o pipeline, fora do pacote: só chamam os comandos do projeto.
+- `pipelines/`: os fluxos do Prefect, o treino e o monitoramento, fora do pacote: só chamam os comandos do projeto; as métricas de cada execução ficam em `telemetry.py`.
 - `tests/`: os testes automatizados.
 - `docker/`: os Dockerfiles das imagens de container (a API, o Gerador de Anúncios, os treinos, com o começo de cada um, `run-flow.sh`, o Prometheus, o Grafana e o node_exporter da produção), construídas a partir da raiz do repositório (o Prometheus e o Grafana com a configuração de `monitoring/`); o `.dockerignore`, na raiz, lista o que pode entrar nelas.
 - `monitoring/`: a configuração da observabilidade (não confundir com o monitoramento do modelo, em `src/pet_adoption/monitoring/`), que vai para as imagens dela: a do Prometheus, em `prometheus/`, e a do Grafana, em `grafana/`, com a fonte de dados e os alertas em `provisioning/` e o painel em `dashboards/`.

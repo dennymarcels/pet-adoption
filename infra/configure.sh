@@ -176,20 +176,24 @@ echo "Os usuários do banco das predições estão prontos."
 
 # o work pool diz como cada fluxo roda: um Cloud Run Job com a conta do
 # treino, 2 CPUs e 4 GiB, até meia hora, a saída direta para a rede privada,
-# onde fica o banco, e as variáveis e os segredos do fluxo. A imagem dos
-# treinos fica nas implantações dos fluxos, que o workflow Deploy aplica a cada
-# versão; a implantação do monitoramento troca a conta, o usuário do MLflow e
-# os segredos, e acrescenta as variáveis dela às do work pool. O modelo padrão
-# do tipo cloud-run-v2, com os valores do projeto, criado ou atualizado a cada
-# execução
+# onde ficam o banco e o Prometheus, e as variáveis e os segredos do fluxo. A
+# imagem dos treinos fica nas implantações dos fluxos, que o workflow Deploy
+# aplica a cada versão; a implantação do monitoramento troca a conta, o
+# usuário do MLflow e os segredos, e acrescenta as variáveis dela às do work
+# pool. O modelo padrão do tipo cloud-run-v2, com os valores do projeto, criado
+# ou atualizado a cada execução
 echo "Conferindo o work pool do Prefect..."
 export PREFECT_API_URL="$SERVER_URL/api"
 PREFECT_API_AUTH_STRING="$(secret prefect-auth-string)"
 export PREFECT_API_AUTH_STRING
 TEMPLATE="$(mktemp)"
 uv run prefect work-pool get-default-base-job-template --type cloud-run-v2 --file "$TEMPLATE"
+# o receptor das métricas dos fluxos: o Prometheus da VM, pelo endereço interno
+# fixo dela, como o da API
+OBSERVABILITY="$(gcloud compute addresses describe pet-adoption-observability --region="$REGION" --format='value(address)')"
 REGION="$REGION" TRAINING_ACCOUNT="$TRAINING_ACCOUNT" BUCKET="$BUCKET" \
     MLFLOW_URL="$MLFLOW_URL" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
+    OTLP_ENDPOINT="http://$OBSERVABILITY:9090/api/v1/otlp/v1/metrics" \
     uv run python - "$TEMPLATE" <<'PYTHON'
 import json
 import os
@@ -229,6 +233,8 @@ configuration["env"] = {
     "MLFLOW_HTTP_REQUEST_TIMEOUT": "60",
     # sem a telemetria do Evidently, como a do MLflow
     "DO_NOT_TRACK": "1",
+    # as métricas de cada execução, enviadas no fim, pela rede privada
+    "PET_ADOPTION_TELEMETRY__ENDPOINT": os.environ["OTLP_ENDPOINT"],
 }
 # a saída direta para a rede privada, como a da API, no lugar do conector do
 # VPC do modelo; o resto (o Cloud Storage, a internet) segue o caminho de sempre

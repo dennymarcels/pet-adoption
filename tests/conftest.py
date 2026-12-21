@@ -13,6 +13,7 @@ import structlog
 from fastapi.testclient import TestClient
 from hypothesis import settings
 from mlflow import MlflowClient
+from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from ui_settings import get_settings as get_ui_settings
 
@@ -28,6 +29,7 @@ from pet_adoption.models.registry import log_evaluation
 from pet_adoption.models.train import train
 from pet_adoption.serving.api import create_app
 from pet_adoption.serving.inference import InferenceModel, load_inference_model
+from pipelines import telemetry
 
 # perfis dos testes baseados em propriedades: o padrão, com 100 exemplos, no dia
 # a dia; o "ci", com mais exemplos e sem limite de tempo, na integração contínua
@@ -243,3 +245,15 @@ def client(champion: InferenceModel) -> Iterator[TestClient]:
     """A API no ar, com o modelo carregado na inicialização."""
     with TestClient(create_app()) as client:
         yield client
+
+
+@pytest.fixture
+def flow_metrics(monkeypatch: pytest.MonkeyPatch) -> Iterator[InMemoryMetricReader]:
+    """O leitor das métricas que os fluxos enviam, no lugar do receptor."""
+    reader = InMemoryMetricReader()
+    provider = MeterProvider(metric_readers=[reader])
+    # o envio do fim da execução desliga o provedor, e o leitor não leria mais
+    monkeypatch.setattr(provider, "shutdown", lambda: None)
+    monkeypatch.setattr(telemetry, "create_meter_provider", lambda *_: provider)
+    yield reader
+    MeterProvider.shutdown(provider)

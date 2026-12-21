@@ -46,7 +46,7 @@ from pet_adoption.features.columns import INPUT_COLUMNS
 from pet_adoption.logs import configure_logging
 from pet_adoption.models.evaluate import evaluate as evaluate_model
 from pet_adoption.models.persist import load_model, save_experiment, save_model
-from pet_adoption.models.registry import Promotion, log_evaluation
+from pet_adoption.models.registry import PROMOTED, Promotion, log_evaluation
 from pet_adoption.models.registry import promote as promote_model
 from pet_adoption.models.train import train as train_model
 from pet_adoption.models.tune import tune as tune_model
@@ -267,23 +267,23 @@ def promote(data_path: Path | None = None) -> None:
 def _describe(result: Promotion) -> str:
     """Descreve o resultado da promoção para quem rodou o comando."""
     if result.champion is None:
-        return f"Versão {result.challenger} promovida a @champion: não havia campeão."
+        return f"Versão {result.challenger} {PROMOTED}: não havia campeão."
     if result.champion == result.challenger:
         return f"A versão {result.challenger} já é a @champion."
     if result.contract_changed:
         return (
-            f"Versão {result.challenger} promovida a @champion, no lugar da versão "
+            f"Versão {result.challenger} {PROMOTED}, no lugar da versão "
             f"{result.champion}: o contrato de entrada mudou."
         )
     if result.retrained:
         return (
-            f"Versão {result.challenger} promovida a @champion, no lugar da versão "
+            f"Versão {result.challenger} {PROMOTED}, no lugar da versão "
             f"{result.champion}: o mesmo experimento, treinado com os dados mais "
             "recentes."
         )
     if result.promoted:
         return (
-            f"Versão {result.challenger} promovida a @champion, "
+            f"Versão {result.challenger} {PROMOTED}, "
             f"no lugar da versão {result.champion}."
         )
     return (
