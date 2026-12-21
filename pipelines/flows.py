@@ -1,17 +1,20 @@
-"""O fluxo de treino: o pipeline do projeto, orquestrado pelo Prefect.
+"""Os fluxos do projeto, orquestrados pelo Prefect: o treino e o monitoramento.
 
-O fluxo só chama os comandos do projeto, a CLI do pacote e o DVC, sem lógica
+Os fluxos só chamam os comandos do projeto, a CLI do pacote e o DVC, sem lógica
 própria: o grafo das etapas e o cache ficam no `dvc.yaml`, e cada etapa, num
 comando do pacote. Cada tarefa roda um comando e leva a saída dele aos
 registros da tarefa, na interface do Prefect.
 
-Na nuvem, a implantação (`prefect.yaml`) roda o fluxo com `publish`: os dados
-vêm do remoto do DVC no começo e voltam a ele no fim, com o cache das etapas,
-e os ponteiros novos (o `dvc.lock` e o da extração) seguem num pull request,
-para a revisão de uma pessoa.
+O monitoramento roda a cada lote que chega e toda semana; quando a evidência
+pede o retreino, ele emite o evento que dispara o treino. Na nuvem, a
+implantação (`prefect.yaml`) roda o treino com `publish`: os dados vêm do
+remoto do DVC no começo e voltam a ele no fim, com o cache das etapas, e os
+ponteiros novos (o `dvc.lock` e o da extração) seguem num pull request, que o
+GitHub integra sozinho quando a integração contínua passa.
 
 Para rodar na sua máquina, com o servidor do Prefect e o do MLflow ligados:
     uv run just pipeline
+    uv run just monitor
 """
 
 __all__ = [
@@ -28,6 +31,11 @@ __all__ = [
     "commit_data",
     "open_pull_request",
     "train_pipeline",
+    "RETRAIN_EVENT",
+    "monitor",
+    "summarize_monitoring",
+    "request_retraining",
+    "monitor_pipeline",
 ]
 
 import os
@@ -38,10 +46,12 @@ import sys
 import pandas as pd
 from prefect import flow, get_run_logger, task
 from prefect.artifacts import create_markdown_artifact
+from prefect.events import emit_event
 from prefect.runtime import flow_run
 from prefect.tasks import exponential_backoff
 
 from pet_adoption.config import get_settings
+from pet_adoption.monitoring import RETRAIN_REQUESTED
 
 # as tarefas que falam com a rede (o MLflow, a zona de chegada na nuvem) tentam
 # de novo, com esperas que dobram (10, 20 e 40 s) e variam até a metade, para
@@ -59,6 +69,10 @@ _COMMAND_ENV = {
 
 # a mensagem do commit dos dados, que é também o título do pull request
 DATA_COMMIT = "chore(data): anexa os anúncios novos e retreina o modelo"
+
+# o evento que o monitoramento emite quando a evidência pede o retreino: o
+# gatilho da implantação do treino o espera
+RETRAIN_EVENT = "pet-adoption.retrain.requested"
 
 
 class CommandError(RuntimeError):
@@ -244,13 +258,17 @@ def commit_data() -> str | None:
     retry_jitter_factor=_RETRY_JITTER,
 )
 def open_pull_request(branch: str, summary: str) -> str:
-    """Empurra a branch dos dados e abre o pull request, com o resumo.
+    """Empurra a branch dos dados, abre o pull request e pede a integração.
+
+    A integração é automática, por squash, quando a integração contínua passa:
+    a `main` exige a verificação, e os alertas da quarentena e da promoção, no
+    Grafana, ficam no lugar da revisão de uma pessoa.
 
     Returns:
         O endereço do pull request.
     """
     run_command("git", "push", "--set-upstream", "origin", branch)
-    return run_command(
+    url = run_command(
         "gh",
         "pr",
         "create",
@@ -263,6 +281,8 @@ def open_pull_request(branch: str, summary: str) -> str:
         "--body",
         summary,
     )
+    run_command("gh", "pr", "merge", url, "--auto", "--squash")
+    return url
 
 
 @flow(name="train-pipeline")
@@ -294,6 +314,69 @@ def train_pipeline(source: str | None = None, publish: bool = False) -> str:
     return summary
 
 
+@task(
+    name="monitor",
+    retries=_RETRIES,
+    retry_delay_seconds=_RETRY_DELAYS,
+    retry_jitter_factor=_RETRY_JITTER,
+)
+def monitor(labels: str | None) -> str:
+    """Compara as predições com o treino e, com o lote, com os rótulos."""
+    return run_command(
+        "pet-adoption", "monitor", *(["--labels", labels] if labels else [])
+    )
+
+
+@task(name="summarize-monitoring")
+def summarize_monitoring(report: str) -> str:
+    """Resume o monitoramento num artefato do Prefect, em Markdown."""
+    summary = "\n".join(
+        ["## O monitoramento do modelo", ""]
+        + [f"- {line}" for line in report.splitlines() if line.strip()]
+    )
+    create_markdown_artifact(
+        markdown=summary,
+        key="monitoring-summary",
+        description="O resumo do monitoramento.",
+    )
+    return summary
+
+
+@task(name="request-retraining")
+def request_retraining(reasons: str) -> None:
+    """Emite o evento que dispara o treino, com o que pede o retreino."""
+    emit_event(
+        event=RETRAIN_EVENT,
+        resource={"prefect.resource.id": f"pet-adoption.monitoring.{flow_run.id}"},
+        payload={"reasons": reasons},
+    )
+
+
+@flow(name="monitor-pipeline")
+def monitor_pipeline(labels: str | None = None) -> bool:
+    """Monitora o modelo em produção e pede o retreino, se a evidência pedir.
+
+    Args:
+        labels: o lote completo que chegou, com os rótulos; sem ele, só o drift.
+
+    Returns:
+        Se o retreino foi pedido.
+    """
+    report = monitor(labels)
+    summarize_monitoring(report)
+    reasons = [
+        line for line in report.splitlines() if line.startswith(RETRAIN_REQUESTED)
+    ]
+    if reasons:
+        request_retraining(reasons[0])
+    return bool(reasons)
+
+
 if __name__ == "__main__":
-    # o lote, se vier no comando, como em `uv run just pipeline <lote>`
-    train_pipeline(sys.argv[1] if len(sys.argv) > 1 else None)
+    # `monitor`, para o monitoramento, como em `uv run just monitor <lote>`; o
+    # lote do treino, se vier no comando, como em `uv run just pipeline <lote>`
+    arguments = sys.argv[1:]
+    if arguments[:1] == ["monitor"]:
+        monitor_pipeline(arguments[1] if len(arguments) > 1 else None)
+    else:
+        train_pipeline(arguments[0] if arguments else None)
