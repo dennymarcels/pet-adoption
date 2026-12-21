@@ -52,5 +52,6 @@ stages:
       - src/pet_adoption/models/persist.py
       - src/pet_adoption/models/registry.py
       - src/pet_adoption/serving/inference.py
+      - src/pet_adoption/serving/schemas.py
       - src/pet_adoption/config.py
       - src/pet_adoption/cli.py

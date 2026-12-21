@@ -1,0 +1,34 @@
+# As regras do monitoramento do modelo, lidas pelo comando `monitor`: definidas
+# antes de ver os resultados, como a regra de seleção, e versionadas. O drift
+# compara as predições da janela com a referência, os dados de treino do modelo
+# que as fez; a performance, as predições com os rótulos que chegaram.
+
+# a janela do drift: as predições dos últimos dias
+window_days: 7
+# o mínimo de anúncios para decidir pelo drift, no geral e em cada segmento:
+# abaixo dele, o monitoramento registra as medidas e não decide
+min_listings: 200
+# o mínimo de anúncios com o rótulo para decidir pela ROC AUC realizada, que
+# varia mais que as distâncias com poucos anúncios
+min_labeled: 500
+# os métodos do drift, fixados: as distâncias não mudam de escala com o tamanho
+# da janela, como os p-valores dos testes estatísticos
+numerical:
+  method: wasserstein  # a distância de Wasserstein, normalizada pelo desvio padrão da referência
+  threshold: 0.1
+categorical:
+  method: jensenshannon  # a distância de Jensen-Shannon, de 0 a 1
+  threshold: 0.1
+# o retreino, quando a proporção das colunas com drift (as do anúncio e a
+# probabilidade prevista) chega a este valor
+drift_share: 0.3
+# ou quando a ROC AUC realizada cai mais que isto em relação à do teste do modelo
+max_roc_auc_drop: 0.05
+# ou quando a taxa de adoção realizada se afasta da probabilidade média prevista
+# mais que isto: o drift de conceito que muda a proporção das adoções rápidas, e
+# não a ordem dos anúncios, que a ROC AUC não vê
+max_calibration_gap: 0.05
+# os segmentos medidos à parte, como nos testes do modelo
+segments:
+  - porte
+  - tipo

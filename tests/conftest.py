@@ -19,6 +19,7 @@ from ui_settings import get_settings as get_ui_settings
 from pet_adoption.config import (
     ExperimentSettings,
     LogisticRegressionSettings,
+    Settings,
     get_settings,
 )
 from pet_adoption.data.clean import add_target
@@ -117,6 +118,19 @@ def experiment() -> ExperimentSettings:
 
 
 @pytest.fixture(autouse=True)
+def without_dotenv(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Isola os testes do `.env` de quem desenvolve, como o banco das predições.
+
+    Sem isto, a API dos testes gravaria as predições no Postgres local. Os
+    testes do modelo continuam lendo o `.env`: eles usam o servidor do MLflow.
+    """
+    if request.node.get_closest_marker("model") is None:
+        monkeypatch.setitem(Settings.model_config, "env_file", None)
+
+
+@pytest.fixture(autouse=True)
 def fresh_settings() -> Iterator[None]:
     """Limpa o cache das 2 configurações, a do pacote e a da interface, a cada teste."""
     get_settings.cache_clear()
@@ -164,7 +178,11 @@ def mlflow_uri(
     path = tmp_path / "mlflow.db"
     shutil.copy(empty_mlflow_db, path)
     uri = f"sqlite:///{path}"
-    for experiment in ("pet-adoption", "pet-adoption-tuning"):
+    for experiment in (
+        "pet-adoption",
+        "pet-adoption-tuning",
+        "pet-adoption-monitoring",
+    ):
         MlflowClient(uri).create_experiment(
             experiment, artifact_location=(tmp_path / experiment).as_uri()
         )

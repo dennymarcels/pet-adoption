@@ -9,6 +9,10 @@ export MLFLOW_CONFIGURE_LOGGING := "false"
 export MLFLOW_HTTP_REQUEST_MAX_RETRIES := "2"
 export MLFLOW_HTTP_REQUEST_TIMEOUT := "60"
 
+# O Evidently, do monitoramento, não envia dados de uso: só o serviço da
+# interface dele os envia, mas a variável desliga o envio em todo o pacote
+export DO_NOT_TRACK := "1"
+
 # Lista as receitas
 default:
     @just --list

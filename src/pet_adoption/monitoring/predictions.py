@@ -146,6 +146,23 @@ class PredictionLog:
         with self._engine.connect() as connection:
             return pd.read_sql(query, connection)
 
+    def find(self, id_pets: Sequence[str]) -> pd.DataFrame:
+        """Lê as predições dos anúncios dados, na ordem em que foram gravadas.
+
+        Args:
+            id_pets: os identificadores dos anúncios.
+
+        Returns:
+            As predições, com as colunas da tabela.
+        """
+        query = (
+            select(PREDICTIONS)
+            .where(PREDICTIONS.c.id_pet.in_(list(id_pets)))
+            .order_by(PREDICTIONS.c.id)
+        )
+        with self._engine.connect() as connection:
+            return pd.read_sql(query, connection)
+
     def dispose(self) -> None:
         """Fecha as conexões abertas com o banco."""
         self._engine.dispose()

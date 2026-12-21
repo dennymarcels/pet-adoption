@@ -49,10 +49,9 @@ import pandas as pd
 import typer
 from prefect.events import emit_event
 from prefect.settings import PREFECT_API_URL
-from pydantic import ValidationError
 
 from pet_adoption.config import get_settings
-from pet_adoption.serving.schemas import MAX_BATCH_SIZE, Listing
+from pet_adoption.serving.schemas import MAX_BATCH_SIZE, accepted_by_contract
 
 # o evento que o gatilho da implantação espera (prefect.yaml)
 BATCH_ARRIVED = "pet-adoption.batch.arrived"
@@ -335,18 +334,12 @@ def publish(listings: pd.DataFrame, client: httpx2.Client) -> Publication:
     Raises:
         httpx2.HTTPStatusError: se a API responder com um erro.
     """
+    accepted = listings[accepted_by_contract(listings)]
     rows = cast(
         list[dict[str, Any]],
-        listings.astype(object).where(listings.notna(), None).to_dict("records"),
+        accepted.astype(object).where(accepted.notna(), None).to_dict("records"),
     )
-    valid: list[tuple[str, dict[str, Any]]] = []
-    for row in rows:
-        id_pet = str(row.pop("id_pet"))
-        try:
-            listing = Listing.model_validate(row)
-        except ValidationError:
-            continue
-        valid.append((id_pet, listing.model_dump(mode="json")))
+    valid = [(str(row.pop("id_pet")), row) for row in rows]
     requests = 0
     for start in range(0, len(valid), MAX_BATCH_SIZE):
         chunk = valid[start : start + MAX_BATCH_SIZE]
@@ -359,7 +352,7 @@ def publish(listings: pd.DataFrame, client: httpx2.Client) -> Publication:
         )
         response.raise_for_status()
         requests += 1
-    return Publication(len(valid), len(rows) - len(valid), requests)
+    return Publication(len(valid), len(listings) - len(valid), requests)
 
 
 app = typer.Typer(help=__doc__.splitlines()[0] if __doc__ else None)

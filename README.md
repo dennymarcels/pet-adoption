@@ -12,7 +12,7 @@ Requer o [uv](https://docs.astral.sh/uv/). Clone este repositório e, na pasta d
 uv sync --all-extras
 ```
 
-O uv instala a versão do Python indicada em `.python-version`, cria o ambiente virtual na pasta `.venv` e instala o projeto e as dependências, nas versões travadas no `uv.lock`, com os grupos do desenvolvimento (`dev`) e do Gerador de Anúncios (`ui`). A opção `--all-extras` instala também as funcionalidades opcionais do pacote, como a API de predição (o extra `serving`).
+O uv instala a versão do Python indicada em `.python-version`, cria o ambiente virtual na pasta `.venv` e instala o projeto e as dependências, nas versões travadas no `uv.lock`, com os grupos do desenvolvimento (`dev`) e do Gerador de Anúncios (`ui`). A opção `--all-extras` instala também as funcionalidades opcionais do pacote, como a API de predição (o extra `serving`) e o monitoramento do modelo (o extra `monitoring`).
 
 Em seguida, baixe os dados, que ficam fora do Git (seção "Dados"):
 
@@ -304,7 +304,15 @@ O endereço do banco fica no grupo `predictions` da configuração, vazio no `co
 docker compose exec postgres psql --username=pet_adoption --dbname=predictions --command="SELECT id_pet, probabilidade, previsao, previsto_em FROM predicoes ORDER BY id DESC LIMIT 5"
 ```
 
-A falha na gravação não derruba a predição: a API espera o banco até 2 segundos (`predictions.timeout`), na conexão e na gravação, responde mesmo assim, registra o erro uma vez e conta as predições perdidas na métrica `pet_adoption_predictions_unrecorded_total`. As decisões estão no [ADR 0025](docs/adr/0025-model-monitoring.md).
+A falha na gravação não derruba a predição: a API espera o banco até 2 segundos (`predictions.timeout`), na conexão e na gravação, responde mesmo assim, registra o erro uma vez e conta as predições perdidas na métrica `pet_adoption_predictions_unrecorded_total`.
+
+O segundo passo é a comparação, pelo [Evidently](https://docs.evidentlyai.com/), uma funcionalidade opcional do pacote, o extra `monitoring`. O comando `monitor` compara as predições dos últimos dias, feitas pelo `@champion`, com a referência, os anúncios de treino que o contrato da API aceita, com a probabilidade prevista, que o `evaluate` grava na execução de cada avaliação (`reference.csv`). Ele mede o *drift* de cada coluna do anúncio e o da probabilidade, pela distância entre as distribuições, e, com o lote completo que chegou 30 dias depois, a ROC AUC realizada, comparada com a do teste, e a calibração: a taxa de adoção realizada, comparada com a probabilidade média prevista:
+
+```bash
+uv run pet-adoption monitor --labels data/incoming/batch_50000.csv
+```
+
+O *drift* decide no geral e em cada segmento (o porte e a espécie); a performance, só no geral: nos segmentos, ela só é medida. A evidência pede o retreino quando a proporção das colunas com *drift* chega ao limiar, quando a ROC AUC realizada cai mais que a perda tolerada, ou quando a taxa realizada se afasta da prevista mais que a diferença tolerada: a ROC AUC só mede a ordem dos anúncios e não vê um *drift* de conceito que muda a proporção das adoções rápidas; abaixo do mínimo de anúncios, as medidas são registradas, e nada é decidido. As regras (os métodos, os limiares, os mínimos, a janela em dias e os segmentos) ficam em `configs/monitoring.yaml` e, como a regra de seleção, só mudam pelo arquivo; a opção `--window-days` troca a janela só naquela execução. Um modelo avaliado antes do monitoramento não tem a referência, e o comando pede o retreino, que a grava. Cada execução fica no experimento `pet-adoption-monitoring` do MLflow, com as medidas de cada escopo, a decisão, o resumo (`summary.json`) e os relatórios do Evidently, em HTML: o histórico do modelo ao longo do tempo. As decisões estão no [ADR 0025](docs/adr/0025-model-monitoring.md).
 
 ## Testes
 
