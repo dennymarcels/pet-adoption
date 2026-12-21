@@ -21,6 +21,8 @@ __all__ = [
     "load_experiment",
     "SelectionSettings",
     "TuningSettings",
+    "DriftMethodSettings",
+    "MonitoringSettings",
 ]
 
 from functools import lru_cache
@@ -116,6 +118,8 @@ class MlflowSettings(BaseModel):
     tuning_experiment: str
     # o nome do modelo no registro, com as versões e os aliases
     model_name: str
+    # o experimento que agrupa as execuções do monitoramento
+    monitoring_experiment: str
 
 
 class ServingSettings(BaseModel):
@@ -398,6 +402,54 @@ class TuningSettings(BaseSettings):
         """Interpreta os caminhos relativos a partir da raiz do repositório."""
         path = Path(value)
         return path if path.is_absolute() else _PROJECT_ROOT / path
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """Define as fontes: os argumentos da classe vencem o arquivo."""
+        return (init_settings, YamlConfigSettingsSource(settings_cls))
+
+
+class DriftMethodSettings(BaseModel):
+    """O método que mede o *drift* de um tipo de coluna e o limiar dele."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # as distâncias, e não os testes estatísticos: o resultado não muda com o
+    # tamanho da janela, e o limiar fica na escala da distância
+    method: Literal["wasserstein", "jensenshannon", "psi", "hellinger"]
+    # a partir desta distância, a coluna tem drift
+    threshold: float = Field(gt=0)
+
+
+class MonitoringSettings(BaseSettings):
+    """As regras do monitoramento: os métodos, os limiares, a janela e os segmentos.
+
+    O monitoramento compara as predições de cada janela com a referência, os
+    dados de treino do modelo que as fez, e pede o retreino quando a evidência
+    passa dos limiares. As regras mudam a decisão e, como a regra de seleção,
+    só vêm do arquivo `configs/monitoring.yaml` e dos argumentos.
+    """
+
+    model_config = SettingsConfigDict(
+        yaml_file=_PROJECT_ROOT / "configs" / "monitoring.yaml"
+    )
+
+    window_days: int = Field(ge=1)
+    min_listings: int = Field(ge=1)
+    min_labeled: int = Field(ge=1)
+    numerical: DriftMethodSettings
+    categorical: DriftMethodSettings
+    drift_share: float = Field(gt=0, le=1)
+    max_roc_auc_drop: float = Field(ge=0, le=1)
+    max_calibration_gap: float = Field(gt=0, le=1)
+    segments: list[Literal["porte", "tipo", "sexo"]]
 
     @classmethod
     def settings_customise_sources(

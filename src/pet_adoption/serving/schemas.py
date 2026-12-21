@@ -15,11 +15,20 @@ __all__ = [
     "BatchPrediction",
     "Liveness",
     "Readiness",
+    "accepted_by_contract",
 ]
 
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+import pandas as pd
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationError,
+    model_validator,
+)
 
 from pet_adoption.data.domain import (
     AGE_SENTINEL,
@@ -170,3 +179,28 @@ class Readiness(BaseModel):
 
     status: Literal["ready"] = "ready"
     model_version: str = Field(description="A versão do modelo no registro.")
+
+
+def accepted_by_contract(listings: pd.DataFrame) -> pd.Series:
+    """Diz, para cada anúncio de uma tabela, se o contrato da API o aceita.
+
+    Os campos ausentes valem como não preenchidos, e as colunas que não são do
+    anúncio, como o `id_pet` e o alvo, são ignoradas.
+
+    Args:
+        listings: os anúncios, com os campos do contrato de entrada.
+
+    Returns:
+        Para cada anúncio, na mesma ordem e com o mesmo índice, se ele é aceito.
+    """
+    fields = [name for name in Listing.model_fields if name in listings.columns]
+    rows = listings[fields].astype(object).where(listings[fields].notna(), None)
+    accepted = []
+    for row in rows.to_dict("records"):
+        try:
+            Listing.model_validate(row)
+        except ValidationError:
+            accepted.append(False)
+        else:
+            accepted.append(True)
+    return pd.Series(accepted, index=listings.index, dtype=bool)
