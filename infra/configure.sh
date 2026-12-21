@@ -3,9 +3,11 @@
 # apply: o que não é um recurso da nuvem e fica fora do Terraform. Os usuários
 # do MLflow, com as senhas dos segredos que o Terraform grava (a do
 # administrador, que só vale na primeira subida do servidor; a da API, que só
-# lê o registro; e a do treino, que registra as avaliações e promove as
-# versões); o valor do token do GitHub, que o Terraform não guarda; e o work
-# pool do Prefect, que diz como cada treino roda.
+# lê o registro; a do treino, que registra as avaliações e promove as versões;
+# e a do monitoramento, que lê o modelo e grava no experimento dele); os
+# usuários do banco das predições, pelo Job da migração; o valor do token do
+# GitHub, que o Terraform não guarda; e o work pool do Prefect, que diz como
+# cada fluxo roda.
 #
 # Uso, da raiz do repositório, com a CLI gcloud autenticada na sua conta:
 #   PROJECT_ID=<seu-projeto> GITHUB_REPOSITORY=<seu-usuario>/pet-adoption bash infra/configure.sh
@@ -92,7 +94,7 @@ else
 fi
 ADMIN="admin:$ADMIN_PASSWORD"
 
-# --- Os usuários da API e do treino -------------------------------------------
+# --- Os usuários da API, do treino e do monitoramento -------------------------
 
 # cria o usuário, se não existe, ou acerta a senha dele com a do segredo
 sync_user() {
@@ -109,54 +111,75 @@ sync_user() {
     fi
 }
 
-# a API, com a permissão padrão, só lê o registro
-echo "Conferindo os usuários da API e do treino no MLflow..."
+# a API e o monitoramento, com a permissão padrão, só leem o registro
+echo "Conferindo os usuários da API, do treino e do monitoramento no MLflow..."
 sync_user pet-adoption-api mlflow-api-password
 sync_user pet-adoption-training mlflow-training-password
+sync_user pet-adoption-monitoring mlflow-monitoring-password
 
-# o treino edita o experimento e o modelo do pipeline, quando já existem (o
-# primeiro treino os cria, e este comando, rodado de novo, concede a
-# permissão). A API recusa conceder uma permissão que já existe: o script
-# confere antes
+# o usuário passa a editar um recurso. A API recusa conceder uma permissão que
+# já existe: o script confere antes
 grant() {
-    local permission
-    permission="$(mlflow_get "3.0/mlflow/users/permissions/get?username=pet-adoption-training&resource_type=$1&resource_id=$2" "$ADMIN" 2>/dev/null |
+    local username="$1" permission
+    permission="$(mlflow_get "3.0/mlflow/users/permissions/get?username=$username&resource_type=$2&resource_id=$3" "$ADMIN" 2>/dev/null |
         python3 -c 'import json, sys; print(json.load(sys.stdin)["permission"])' 2>/dev/null || true)"
     if [[ "$permission" == EDIT || "$permission" == MANAGE ]]; then
-        echo "O usuário do treino já edita: $1 $2."
+        echo "O usuário $username já edita: $2 $3."
     else
         mlflow_api POST 3.0/mlflow/users/permissions/grant "$ADMIN" \
-            "{\"username\": \"pet-adoption-training\", \"resource_type\": \"$1\", \"resource_id\": \"$2\", \"permission\": \"EDIT\"}"
-        echo "O usuário do treino passou a editar: $1 $2."
+            "{\"username\": \"$username\", \"resource_type\": \"$2\", \"resource_id\": \"$3\", \"permission\": \"EDIT\"}"
+        echo "O usuário $username passou a editar: $2 $3."
     fi
 }
-if EXPERIMENT="$(mlflow_get "2.0/mlflow/experiments/get-by-name?experiment_name=pet-adoption" "$ADMIN" 2>/dev/null)"; then
-    grant experiment "$(python3 -c 'import json, sys; print(json.load(sys.stdin)["experiment"]["experiment_id"])' <<<"$EXPERIMENT")"
+
+# o identificador de um experimento, se ele já existe
+experiment_id() {
+    mlflow_get "2.0/mlflow/experiments/get-by-name?experiment_name=$1" "$ADMIN" 2>/dev/null |
+        python3 -c 'import json, sys; print(json.load(sys.stdin)["experiment"]["experiment_id"])' 2>/dev/null
+}
+
+# o treino edita o experimento e o modelo do pipeline, e o monitoramento, o
+# experimento dele, quando já existem: o primeiro treino e o primeiro
+# monitoramento os criam, como donos, e este comando, rodado de novo, confere
+if ID="$(experiment_id pet-adoption)"; then
+    grant pet-adoption-training experiment "$ID"
 fi
 if curl --fail --silent --output /dev/null --user "$ADMIN" \
     "$MLFLOW_URL/api/2.0/mlflow/registered-models/get?name=pet-adoption"; then
-    grant registered_model pet-adoption
+    grant pet-adoption-training registered_model pet-adoption
 fi
+if ID="$(experiment_id pet-adoption-monitoring)"; then
+    grant pet-adoption-monitoring experiment "$ID"
+fi
+
+# --- Os usuários do banco das predições ---------------------------------------
+
+# o banco só tem o endereço privado: o Job da migração, que o Terraform cria
+# na rede privada, cria os usuários da gravação e da leitura e acerta as
+# senhas com as dos segredos. Pode rodar de novo
+echo "Conferindo os usuários do banco das predições..."
+gcloud run jobs execute pet-adoption-predictions-migration --region="$REGION" --wait --format=none
+echo "Os usuários do banco das predições estão prontos."
 
 # --- O work pool --------------------------------------------------------------
 
-# o work pool diz como cada treino roda: um Cloud Run Job com a conta do
-# treino, 2 CPUs e 4 GiB, até meia hora, e as variáveis e os segredos do
-# fluxo. A imagem dos treinos fica na implantação do fluxo, que o workflow
-# Deploy aplica a cada versão. Criado só se não existe, com os valores no
-# modelo padrão do tipo cloud-run-v2
+# o work pool diz como cada fluxo roda: um Cloud Run Job com a conta do
+# treino, 2 CPUs e 4 GiB, até meia hora, a saída direta para a rede privada,
+# onde fica o banco, e as variáveis e os segredos do fluxo. A imagem dos
+# treinos fica nas implantações dos fluxos, que o workflow Deploy aplica a cada
+# versão; a implantação do monitoramento troca a conta, o usuário do MLflow e
+# os segredos, e acrescenta as variáveis dela às do work pool. O modelo padrão
+# do tipo cloud-run-v2, com os valores do projeto, criado ou atualizado a cada
+# execução
 echo "Conferindo o work pool do Prefect..."
 export PREFECT_API_URL="$SERVER_URL/api"
 PREFECT_API_AUTH_STRING="$(secret prefect-auth-string)"
 export PREFECT_API_AUTH_STRING
-if uv run prefect work-pool inspect "$WORK_POOL" >/dev/null 2>&1; then
-    echo "O work pool $WORK_POOL já existe."
-else
-    TEMPLATE="$(mktemp)"
-    uv run prefect work-pool get-default-base-job-template --type cloud-run-v2 --file "$TEMPLATE"
-    REGION="$REGION" TRAINING_ACCOUNT="$TRAINING_ACCOUNT" BUCKET="$BUCKET" \
-        MLFLOW_URL="$MLFLOW_URL" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
-        uv run python - "$TEMPLATE" <<'PYTHON'
+TEMPLATE="$(mktemp)"
+uv run prefect work-pool get-default-base-job-template --type cloud-run-v2 --file "$TEMPLATE"
+REGION="$REGION" TRAINING_ACCOUNT="$TRAINING_ACCOUNT" BUCKET="$BUCKET" \
+    MLFLOW_URL="$MLFLOW_URL" GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
+    uv run python - "$TEMPLATE" <<'PYTHON'
 import json
 import os
 import sys
@@ -172,17 +195,6 @@ defaults = {
     "memory": "4Gi",
     "timeout": 1800,
     "command": "run-flow",
-    "env": {
-        "GITHUB_REPOSITORY": os.environ["GITHUB_REPOSITORY"],
-        "DVC_REMOTE_URL": f"{bucket}/dvc",
-        "PET_ADOPTION_PATHS__INCOMING": f"{bucket}/incoming",
-        "PET_ADOPTION_MLFLOW__TRACKING_URI": os.environ["MLFLOW_URL"],
-        "MLFLOW_TRACKING_USERNAME": "pet-adoption-training",
-        "MLFLOW_DISABLE_TELEMETRY": "true",
-        "MLFLOW_CONFIGURE_LOGGING": "false",
-        "MLFLOW_HTTP_REQUEST_MAX_RETRIES": "2",
-        "MLFLOW_HTTP_REQUEST_TIMEOUT": "60",
-    },
     "env_from_secrets": {
         "MLFLOW_TRACKING_PASSWORD": {"secret": "mlflow-training-password", "version": "latest"},
         "GH_TOKEN": {"secret": "github-token", "version": "latest"},
@@ -191,12 +203,43 @@ defaults = {
 }
 for name, value in defaults.items():
     template["variables"]["properties"][name]["default"] = value
+configuration = template["job_configuration"]
+# as variáveis de todos os fluxos, no lugar do {{ env }} do modelo: o Prefect
+# junta a elas as da implantação, em vez de trocar todas
+configuration["env"] = {
+    "GITHUB_REPOSITORY": os.environ["GITHUB_REPOSITORY"],
+    "DVC_REMOTE_URL": f"{bucket}/dvc",
+    "PET_ADOPTION_PATHS__INCOMING": f"{bucket}/incoming",
+    "PET_ADOPTION_MLFLOW__TRACKING_URI": os.environ["MLFLOW_URL"],
+    "MLFLOW_TRACKING_USERNAME": "pet-adoption-training",
+    "MLFLOW_DISABLE_TELEMETRY": "true",
+    "MLFLOW_CONFIGURE_LOGGING": "false",
+    "MLFLOW_HTTP_REQUEST_MAX_RETRIES": "2",
+    "MLFLOW_HTTP_REQUEST_TIMEOUT": "60",
+    # sem a telemetria do Evidently, como a do MLflow
+    "DO_NOT_TRACK": "1",
+}
+# a saída direta para a rede privada, como a da API, no lugar do conector do
+# VPC do modelo; o resto (o Cloud Storage, a internet) segue o caminho de sempre
+configuration["job_body"]["template"]["template"]["vpcAccess"] = {
+    "networkInterfaces": [{"network": "pet-adoption", "subnetwork": "pet-adoption-run"}],
+    "egress": "PRIVATE_RANGES_ONLY",
+}
 with open(path, "w") as file:
     json.dump(template, file, indent=2)
 PYTHON
+if uv run prefect work-pool inspect "$WORK_POOL" >/dev/null 2>&1; then
+    uv run prefect work-pool update "$WORK_POOL" --base-job-template "$TEMPLATE"
+else
     uv run prefect work-pool create "$WORK_POOL" --type cloud-run-v2 --base-job-template "$TEMPLATE"
-    rm "$TEMPLATE"
 fi
+rm "$TEMPLATE"
+
+# os valores do projeto que a implantação do monitoramento usa (prefect.yaml):
+# a conta de serviço dele e a conexão do Cloud SQL, como variáveis do Prefect
+uv run prefect variable set monitoring_account \
+    "pet-adoption-monitoring@$PROJECT_ID.iam.gserviceaccount.com" --overwrite
+uv run prefect variable set sql_connection "$PROJECT_ID:$REGION:pet-adoption" --overwrite
 
 echo
 echo "Pronto. O MLflow está em $MLFLOW_URL, e o Prefect, em $SERVER_URL, com o usuário admin e as senhas que estes comandos mostram:"

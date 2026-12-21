@@ -43,6 +43,12 @@ A comparação fica com o [Evidently](https://docs.evidentlyai.com/), um extra o
 - **As regras num arquivo versionado,** `configs/monitoring.yaml`, como a regra de seleção: elas mudam a decisão, e só mudam pelo pull request.
 - **O histórico no MLflow:** cada comparação é uma execução no experimento `pet-adoption-monitoring`, com as medidas de cada escopo como métricas, a decisão e a versão do modelo como tags, e os relatórios como artefatos. O MLflow já é o servidor do projeto; o painel do Evidently seria mais um serviço.
 
+Na produção, o banco das predições fica no Cloud SQL do MLflow e do Prefect, com uma base própria, e cada processo entra com a própria identidade, só com o que ele precisa:
+- **2 usuários no banco, criados pela migração:** a API grava com o `predictions_writer`, dono da tabela, e o monitoramento lê com o `predictions_reader`, que só consulta. Um usuário criado pelo Terraform ganha o papel `cloudsqlsuperuser`, que lê os bancos do MLflow e do Prefect; por isso, o Terraform cria só o usuário da migração, e um Cloud Run Job, na rede privada, onde o banco está, cria os outros 2 pelo SQL, com as senhas dos segredos. O `infra/configure.sh` executa o Job a cada vez, como o resto da configuração: a migração roda onde o banco está, e pode rodar de novo.
+- **O conector do Cloud SQL,** como o MLflow e o Prefect: a conexão cifrada, com a identidade da conta de serviço conferida pelo IAM; os endereços, com as senhas, ficam no Secret Manager, um por usuário.
+- **O monitoramento com a conta de serviço e o usuário do MLflow dele:** a leitura do banco, da zona de chegada e do registro, e a escrita só no experimento do monitoramento. O treino continua com os dele, que registram e promovem os modelos.
+- **A saída direta dos Jobs para a rede privada,** pelo modelo do *work pool*, como a da API, no lugar do conector de VPC do modelo padrão do Prefect, que seria mais uma VM ligada.
+
 ### Consequências
 
 - Bom: o mesmo banco e o mesmo código na máquina e na produção.
@@ -50,6 +56,8 @@ A comparação fica com o [Evidently](https://docs.evidentlyai.com/), um extra o
 - Bom: o banco fora do ar não derruba a API; a perda aparece nas métricas.
 - Ruim: cada predição registrada espera a gravação, alguns milissegundos a mais; com o banco inalcançável, até o tempo limite.
 - Ruim: um serviço a mais no ambiente local, e um banco, os usuários e os segredos a mais na nuvem.
+- Bom: a API não lê as predições, e o monitoramento não as grava; um vazamento de uma das senhas não alcança os bancos do MLflow e do Prefect.
+- Ruim: os usuários do banco ficam fora do Terraform, num script SQL que um Job roda: o plano não mostra os privilégios, e uma senha nova só chega ao banco na próxima execução do `infra/configure.sh`.
 - Bom: o *drift* e a performance realizada com uma ferramenta só, fora da API, e o histórico no servidor que o projeto já tem.
 - Bom: a decisão de retreinar vem de regras versionadas, calibradas com lotes de *drift* conhecido.
 - Ruim: a performance só é medida 30 dias depois da publicação; e a calibração só vê a mudança da proporção no geral.

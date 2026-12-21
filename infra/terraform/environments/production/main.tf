@@ -1,11 +1,14 @@
 # A produção: as APIs, a rede privada, a entrada do GitHub Actions, os registros
 # de imagens e de modelos, o orquestrador e os serviços da API e do Gerador de
-# Anúncios, e a observabilidade
+# Anúncios, a observabilidade e o monitoramento do modelo
 
 locals {
   # a imagem oficial do MLflow, na versão do uv.lock, com os pacotes do Cloud
   # Storage e do PostgreSQL (a variante -full), fixada pelo digest
   mlflow_image = "mlflow/mlflow:v3.17.2-full@sha256:f922dce73c12026ce7e6b8e3e0740a657db3162910d4368f67dddc86af8b3d10"
+  # a imagem oficial do PostgreSQL, na versão do Cloud SQL, a mesma do Compose,
+  # fixada pelo digest; o Cloud Run a busca direto no Docker Hub
+  postgres_image = "docker.io/library/postgres:17.12@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a"
 }
 
 module "project" {
@@ -72,6 +75,23 @@ module "application" {
   region                     = var.region
   mlflow_api_password_secret = module.model_registry.api_password_secret
   deployer                   = module.github_federation.deployer_principal
+}
+
+module "model_monitoring" {
+  source              = "../../modules/model-monitoring"
+  project_id          = var.project_id
+  region              = var.region
+  sql_instance        = module.model_registry.sql_instance
+  sql_connection      = module.model_registry.sql_connection
+  network             = module.network.network
+  subnetwork          = module.network.subnetwork
+  data_bucket         = trimprefix(module.orchestrator.data_bucket, "gs://")
+  api_account         = module.application.api_account
+  worker_account      = module.orchestrator.worker_account
+  prefect_auth_secret = module.orchestrator.auth_string_secret
+  postgres_image      = local.postgres_image
+
+  depends_on = [module.project]
 }
 
 module "observability" {
